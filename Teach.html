@@ -171,7 +171,7 @@ button:disabled{opacity:.5;cursor:default}
     <summary>講師設定（基本組合、支援講師）</summary>
     <div class="panel" style="margin-top:8px" id="cfg"></div>
   </details>
-  <button class="small ghost" id="btnReset" type="button" style="align-self:flex-start">重設成範例資料</button>
+  <button class="small ghost" id="btnReset" type="button" style="align-self:flex-start">清空所有梯次</button>
 </div>
 
 <div class="sheet" id="sheet" hidden>
@@ -309,7 +309,8 @@ function makeSession(region,course,no,d1,d2,venue,cfg,d3){
     log:[] };
 }
 let S;
-function load(){ try{ const raw=localStorage.getItem(STORE); if(raw){ S=JSON.parse(raw); return; } }catch(e){} S=sample(); }
+function blank(){ return {cfg:JSON.parse(JSON.stringify(DEFAULT_CFG)), sessions:[], current:null}; }
+function load(){ try{ const raw=localStorage.getItem(STORE); if(raw){ S=JSON.parse(raw); return; } }catch(e){} S=blank(); }
 // 先存在手機（離線也不會掉），再排程上傳到 Google 試算表
 function save(){ try{ localStorage.setItem(STORE,JSON.stringify(S)); }catch(e){} schedulePush(); }
 
@@ -799,7 +800,7 @@ document.getElementById('shText').oninput=updateLineHref;
 document.getElementById('shCopy').onclick=()=>{ copy(document.getElementById('shText').value,'已複製，貼到 LINE 給老師'); markAsked(); };
 document.getElementById('shLine').addEventListener('click',()=>{ markAsked(); });
 const rb=document.getElementById('btnReset');
-rb.onclick=()=>{ if(rb.dataset.arm){ S=sample(); save(); render(); rb.textContent='重設成範例資料'; delete rb.dataset.arm; rb.classList.remove('badb'); toast('已重設'); } else { rb.dataset.arm=1; rb.textContent='再按一次確認（雲端資料也會被範例覆蓋）'; rb.classList.add('badb'); } };
+rb.onclick=()=>{ if(rb.dataset.arm){ S.sessions=[]; S.current=null; draft=null; save(); render(); rb.textContent='清空所有梯次'; delete rb.dataset.arm; rb.classList.remove('badb'); toast('已清空，講師設定保留'); } else { rb.dataset.arm=1; rb.textContent='再按一次確認清空（講師設定會保留）'; rb.classList.add('badb'); } };
 
 // ---- 當地承辦：空白師資安排表 ----
 const LOCAL = {
@@ -821,7 +822,7 @@ function localDefaults(region,course,keep){
   return { region, course, no:keep?keep.no:'', d1:keep?keep.d1:'', d2:keep?keep.d2:'', venue:g.addr,
     rows: rows.map((r,i)=>{ const [a,b]=times[i].split('~'); return {...r,start:a,end:b}; }) };
 }
-function loadLocal(){ try{ const t=localStorage.getItem(LKEY); if(t){ L=JSON.parse(t); return; } }catch(e){} L=localDefaults('澎湖縣','防複'); L.d1='2026-12-18'; }
+function loadLocal(){ try{ const t=localStorage.getItem(LKEY); if(t){ L=JSON.parse(t); return; } }catch(e){} L=localDefaults('澎湖縣','防複'); }
 function saveLocal(){ try{ localStorage.setItem(LKEY,JSON.stringify(L)); }catch(e){} schedulePush(); }
 function lDate(day){ return day===1?L.d1:L.d2; }
 function lDots(iso){ if(!iso) return ''; const d=new Date(iso+'T00:00:00'); return `${d.getFullYear()-1911}.${d.getMonth()+1}.${d.getDate()}`; }
