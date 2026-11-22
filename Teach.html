@@ -157,6 +157,7 @@ button:disabled{opacity:.5;cursor:default}
       <label id="fD2wrap">第二天<input id="fD2" type="date"></label>
       <label id="fD3wrap">第三天<input id="fD3" type="date"></label>
     </div>
+    <label id="fStartWrap">開始時間<select id="fStart"></select></label>
     <label>場地<select id="fVenue"></select></label>
     <p class="sub" id="fHint"></p>
     <div class="row"><button class="primary" type="submit">建立並帶入基本組合</button><button type="button" class="ghost" id="btnCancel">取消</button></div>
@@ -248,7 +249,7 @@ const COURSE_ORDER=['防初','防複','保初','保複','保檢'];
 function addH(t,h){ const m=toMin(t)+h*60; return fmt(m); }
 function span(t,h){ return `${t}~${addH(t,h)}`; }
 // course template for one region: times follow the plans for 台北/桃園 and the website for the rest
-function buildTpl(region,course){
+function buildTpl(region,course,start){
   const base=JSON.parse(JSON.stringify(COURSE[course])); base.region=region;
   const R=REGIONS[region]||REGIONS['台北'];
   if(course==='防初' && region!=='台北'){
@@ -268,17 +269,32 @@ function buildTpl(region,course){
       base.exam={day:2,time:span(addH(b2,4),1),hours:1};
     }
   }
-  if(course==='防複' && region!=='台北'){
-    if(region==='桃園'){ base.slots=[{day:1,time:'13:00~16:00',hours:3},{day:1,time:'16:00~18:00',hours:2}]; base.exam={day:1,time:'18:00~19:00',hours:1}; }
-    else if(R.fire2==='10:00'){ // 10點開始：上午先上防火管理對策2小時，下午13:00再上3小時
+  if(course==='防複'){
+    const st=start||R.fire2;
+    if(region==='桃園' && st==='13:00'){ base.slots=[{day:1,time:'13:00~16:00',hours:3},{day:1,time:'16:00~18:00',hours:2}]; base.exam={day:1,time:'18:00~19:00',hours:1}; }
+    else if(st==='10:00'){ // 10點開始：上午先上防火管理對策2小時，下午13:00再上3小時
       base.slots=[{day:1,time:'10:00~12:00',hours:2},{day:1,time:'13:00~16:00',hours:3}];
       base.subjects.find(x=>x.id==='B').slot=0; base.subjects.find(x=>x.id==='A').slot=1;
       base.exam={day:1,time:'16:00~17:00',hours:1}; }
-    else { const a=R.fire2, b=addH(a,4); base.slots=[{day:1,time:span(a,3),hours:3},{day:1,time:span(b,2),hours:2}]; base.exam={day:1,time:span(addH(b,2),1),hours:1}; }
+    else { const a=st, b=addH(a,4); base.slots=[{day:1,time:span(a,3),hours:3},{day:1,time:span(b,2),hours:2}]; base.exam={day:1,time:span(addH(b,2),1),hours:1}; }
   }
   return base;
 }
-function CT(s){ if(!s.tpl) s.tpl=buildTpl(s.region,s.course); return s.tpl; }
+function CT(s){ if(!s.tpl) s.tpl=buildTpl(s.region,s.course,s.start); return s.tpl; }
+// 防火複訓：9點版（上午3小時）／10點版（上午2小時防火管理對策）
+const FIRE2_LABEL={'09:00':'9:00 開始（上午 3 小時）','10:00':'10:00 開始（上午 2 小時防火管理對策）','13:00':'13:00 開始（下午班）'};
+function fire2Starts(region){ const d=(REGIONS[region]||{}).fire2||'09:00'; return [...new Set([d,'09:00','10:00'])]; }
+function startOf(s){ const t=SL(s).map(x=>x.time.split('~')[0]).sort(); return t[0]; }
+function switchStart(s,st){
+  const old={}; s.assign.forEach((a,i)=>{ old[a.subj]={a,sl:SL(s)[i]}; });
+  const t=buildTpl(s.region,s.course,st), changes=[];
+  s.assign=t.slots.map((sl,i)=>{ const sb=t.subjects.find(x=>x.slot===i), o=old[sb.id], a={...o.a};
+    if(a.teacher && (o.sl.time!==sl.time || o.sl.day!==sl.day)){ a.status='待詢問'; a.reask=true; changes.push(`${a.teacher} 改到 ${sl.time}`); }
+    return a; });
+  s.tpl=t; s.start=st; delete s.slots; delete s.examSlot;
+  addLog(s,`改為 ${st} 開始的版本${changes.length?'：'+changes.join('；'):''}`);
+  save(); render(); toast(changes.length?`已改為 ${st} 開始，${changes.length} 位老師要重新確認時間`:`已改為 ${st} 開始`);
+}
 function cfgOf(s){ return S.cfg[`${s.region}|${s.course}`] || {base:{},backup:{},note:{}}; }
 const DEFAULT_CFG = {"台北|防初": {"base": {"A": "曾重榮", "C": "黃琦初", "B": "詹前洋"}, "backup": {"A": [], "C": ["陳勇安"], "B": []}, "note": {}}, "台北|防複": {"base": {"B": "曾重榮", "A": ""}, "backup": {"B": ["詹前洋"], "A": ["曾重榮", "張瓊云", "詹前洋"]}, "note": {}}, "台北|保初": {"base": {"A": "陳勇安", "B": "黃琦初", "C": "林煒智", "D": "林依蘋", "E": "陳子喬", "F": "詹前洋"}, "backup": {"A": [], "B": [], "C": [], "D": [], "E": [], "F": []}, "note": {}}, "基隆|防初": {"base": {"A": "王博昇", "C": "黃琦初", "B": "陳進源"}, "backup": {"A": [], "C": [], "B": []}, "note": {}}, "基隆|防複": {"base": {"B": "陳進源", "A": "黃琦初"}, "backup": {"B": [], "A": []}, "note": {}}, "桃園|防初": {"base": {"A": "林宜鋒", "C": "吳佰餘", "B": "賴志忠"}, "backup": {"A": [], "C": ["賴志忠"], "B": ["簡奕帆", "吳佰餘"]}, "note": {}}, "桃園|防複": {"base": {"B": "吳佰餘", "A": "賴志忠"}, "backup": {"B": ["簡奕帆"], "A": ["林宜鋒"]}, "note": {}}, "桃園|保複": {"base": {"A": "陳勇安", "B": "吳佰餘"}, "backup": {"A": [], "B": []}, "note": {}}, "中壢|保檢": {"base": {"A": "林煒智", "B": "吳佰餘"}, "backup": {"A": [], "B": []}, "note": {}}, "新竹|防初": {"base": {"A": "張翰章", "C": "方鈞業", "B": "黃文賢"}, "backup": {"A": [], "C": [], "B": []}, "note": {"B": "先固定排定，蘇系妙會調動，當天不一定同人(類似花蓮)"}}, "新竹|防複": {"base": {"B": "黃文賢", "A": "方鈞業"}, "backup": {"B": [], "A": ["葉瓊鎂"]}, "note": {}}, "台中|防初": {"base": {"A": "", "C": "", "B": "謝承達"}, "backup": {"A": ["姚東菱", "王星桂"], "C": [], "B": []}, "note": {}}, "台中|防複": {"base": {"B": "", "A": ""}, "backup": {"B": ["許佳莉", "王星桂"], "A": ["柯俊榕", "陳信凱"]}, "note": {}}, "南投|防初": {"base": {"A": "王繼增", "C": "金可翰", "B": "詹千弦"}, "backup": {"A": [], "C": [], "B": []}, "note": {"A": "116年可能要換承辦上課", "C": "金可翰 --講得好"}}, "南投|防複": {"base": {"B": "詹千弦", "A": "王繼增"}, "backup": {"B": [], "A": []}, "note": {}}, "嘉義|防初": {"base": {"A": "謝榮展", "C": "許銘仁", "B": "連盈凱"}, "backup": {"A": [], "C": ["黃昭勝"], "B": ["張維達"]}, "note": {}}, "嘉義|防複": {"base": {"B": "謝榮展", "A": "王景賓"}, "backup": {"B": ["許銘仁"], "A": []}, "note": {}}, "台南|防初": {"base": {"A1": "陳明辰", "A2": "吳博弘", "C": "陳振雄", "B": "葉偉德"}, "backup": {"A1": ["林育碩"], "A2": [], "C": ["蔡牧原"], "B": ["廖鼎鈞"]}, "note": {}}, "台南|防複": {"base": {"B": "王騰毅", "A": "石家源"}, "backup": {"B": ["林育碩"], "A": []}, "note": {}}, "花蓮|防初": {"base": {"A": "李漢龍", "C": "黃文鴻", "B": "黃文鴻"}, "backup": {"A": [], "C": [], "B": []}, "note": {}}, "花蓮|防複": {"base": {"B": "黃文鴻", "A": "李漢龍"}, "backup": {"B": [], "A": []}, "note": {}}, "高雄|防初": {"base": {"A": "柯沛鳳", "C": "吳坤賢", "B": "梁哲維"}, "backup": {"A": [], "C": [], "B": []}, "note": {}}, "高雄|防複": {"base": {"B": "柯沛鳳", "A": "吳坤賢"}, "backup": {"B": ["梁哲維"], "A": []}, "note": {}}};
 const STORE='instructor-scheduler-v4';
@@ -301,9 +317,9 @@ function sample(){
   s4.log=['範例：台中防初還有科目沒定第1順位，顯示「未安排」'];
   return {cfg:JSON.parse(JSON.stringify(DEFAULT_CFG)), sessions:[s1,s2,s3,s4], current:s4.id};
 }
-function makeSession(region,course,no,d1,d2,venue,cfg,d3){
-  const c=buildTpl(region,course), cf=cfg[`${region}|${course}`]||{base:{}};
-  return { id:'s'+Date.now()+Math.random().toString(36).slice(2,6), region, course, tpl:c, no, d1, d2:c.days>1?d2:'', d3:c.days>2?(d3||''):'', venue,
+function makeSession(region,course,no,d1,d2,venue,cfg,d3,start){
+  const c=buildTpl(region,course,start), cf=cfg[`${region}|${course}`]||{base:{}};
+  return { id:'s'+Date.now()+Math.random().toString(36).slice(2,6), region, course, start:course==='防複'?(start||(REGIONS[region]||{}).fire2||'09:00'):'', tpl:c, no, d1, d2:c.days>1?d2:'', d3:c.days>2?(d3||''):'', venue,
     exam:'消防局派員督導',
     assign:c.slots.map((sl,i)=>{ const sub=c.subjects.find(x=>x.slot===i); const t=(cf.base[sub.id]||'').trim(); return {subj:sub.id, teacher:t, status:t?'待詢問':'未安排', reask:false}; }),
     log:[] };
@@ -562,6 +578,10 @@ function render(){
     ${c.maxHours?(()=>{ const over=Object.entries(hoursByTeacher(s)).filter(([t,h])=>h>c.maxHours);
       return over.length?`<p class="note" style="background:var(--bad-soft);color:var(--bad)">${over.map(([t,h])=>`${esc(t)} 排了 ${h} 小時`).join('、')}，超過 ${c.maxHours} 小時上限</p>`
         :`<p class="sub">規則：每位講師整個梯次最多 ${c.maxHours} 小時，等於一人只上一個區塊。目前 ${new Set(s.assign.map(a=>a.teacher)).size} 位講師，沒有重複 ✓</p>`; })():''}`;
+  if(s.course==='防複' && !(draft&&draft.sid===s.id)){ const st=startOf(s), vr=document.createElement('div'); vr.className='row';
+    vr.innerHTML=`<span class="sub">上課時間：<b>${esc(FIRE2_LABEL[st]||st+' 開始')}</b></span>`;
+    fire2Starts(s.region).filter(x=>x!==st).forEach(x=>vr.appendChild(btn(`改成 ${x} 開始`,'small',()=>switchStart(s,x))));
+    head.appendChild(vr); }
   const eb=btn(draft&&draft.sid===s.id?'異動中…':'師資異動','small',()=>startEdit(s)); eb.style.alignSelf='flex-start'; if(draft&&draft.sid===s.id) eb.disabled=true;
   head.appendChild(eb);
   main.appendChild(head);
@@ -780,19 +800,22 @@ const form=document.getElementById('newForm');
 function syncD2(){ const region=document.getElementById('fRegion').value, course=document.getElementById('fCourse').value, c=COURSE[course];
   document.getElementById('fD2wrap').hidden = c.days<2; document.getElementById('fD3wrap').hidden = c.days<3;
   const v=document.getElementById('fVenue'); v.innerHTML=''; REGIONS[region].venues.forEach(x=>{ const o=document.createElement('option'); o.textContent=x; v.appendChild(o); });
-  const cf=S.cfg[`${region}|${course}`], tpl=buildTpl(region,course);
+  const sw=document.getElementById('fStartWrap'), ss=document.getElementById('fStart'); sw.hidden = course!=='防複';
+  if(course==='防複'){ const keep=ss.value; ss.innerHTML=''; fire2Starts(region).forEach((x,k)=>{ const o=document.createElement('option'); o.value=x; o.textContent=FIRE2_LABEL[x]+(k===0?'（此地區預設）':''); ss.appendChild(o); });
+    if(this && this.id==='fStart') ss.value=keep; }
+  const cf=S.cfg[`${region}|${course}`], tpl=buildTpl(region,course,course==='防複'?ss.value:undefined);
   const missing=tpl.subjects.filter(sb=>!(cf&&cf.base[sb.id])).length;
   document.getElementById('fHint').textContent = !cf ? `${region}${course}還沒有設定講師，建立後每堂課都是「未安排」，可以直接指派。` :
     missing ? `${region}${course}有 ${missing} 個科目還沒定第1順位，建立後會顯示「未安排」。` : `會帶入${region}${course}的第1順位講師。`;
   document.getElementById('fHint').textContent += '　宜蘭、澎湖、金門、苗栗請用「師資安排表（當地承辦）」。'; }
-document.getElementById('fCourse').onchange=syncD2; document.getElementById('fRegion').onchange=syncD2;
+document.getElementById('fCourse').onchange=syncD2; document.getElementById('fRegion').onchange=syncD2; document.getElementById('fStart').onchange=syncD2;
 document.getElementById('fD1').onchange=e=>{ const d=new Date(e.target.value+'T00:00:00'); if(!isNaN(d)){ d.setDate(d.getDate()+1); document.getElementById('fD2').value=isoOf(d); d.setDate(d.getDate()+1); document.getElementById('fD3').value=isoOf(d);} };
 document.getElementById('btnNew').onclick=()=>{ form.hidden=!form.hidden; syncD2(); };
 document.getElementById('btnCancel').onclick=()=>form.hidden=true;
 form.onsubmit=e=>{ e.preventDefault();
   const course=document.getElementById('fCourse').value, no=document.getElementById('fNo').value.trim(), d1=document.getElementById('fD1').value, d2=document.getElementById('fD2').value;
   if(!no||!d1){ toast('請填期別和第一天日期'); return; }
-  const s=makeSession(document.getElementById('fRegion').value,course,no,d1,d2,document.getElementById('fVenue').value,S.cfg,document.getElementById('fD3').value);
+  const s=makeSession(document.getElementById('fRegion').value,course,no,d1,d2,document.getElementById('fVenue').value,S.cfg,document.getElementById('fD3').value,course==='防複'?document.getElementById('fStart').value:undefined);
   addLog(s,`建立梯次，帶入${s.region}${s.course}第1順位`); S.sessions.push(s); S.current=s.id; save(); form.hidden=true; form.reset(); render(); };
 
 document.getElementById('shClose').onclick=()=>{ document.getElementById('sheet').hidden=true; };
@@ -804,11 +827,10 @@ rb.onclick=()=>{ if(rb.dataset.arm){ S.sessions=[]; S.current=null; draft=null; 
 
 // ---- 當地承辦：空白師資安排表 ----
 const LOCAL = {
-  '澎湖縣':{short:'澎湖',addr:'澎湖縣馬公市大賢街160號（勞工育樂中心）',fire1:{d1:['13:00~17:00'],d2:['08:30~11:30','12:30~16:30','16:30~17:30']},fire2:['09:00~12:00','13:00~15:00','15:00~16:00']},
-  '金門縣':{short:'金門',addr:'金門縣金寧鄉大學路1號（金門大學）',fire1:{d1:['13:00~17:00'],d2:['08:30~11:30','12:30~16:30','16:30~17:30']},fire2:['09:00~12:00','13:00~15:00','15:00~16:00']},
-  '宜蘭縣':{short:'宜蘭',addr:'宜蘭縣宜蘭市神農路一段1號（宜蘭大學綜合大樓）',fire1:{d1:['13:00~17:00'],d2:['08:00~11:00','12:00~16:00','16:00~17:00']},fire2:['10:00~12:00','13:00~16:00','16:00~17:00'],
-    fire2Rows:[{day:1,name:'防火管理對策',h:2},{day:1,name:'自衛消防編組實施要領',h:3},{day:1,name:'測驗',h:1,exam:true}]},
-  '苗栗縣':{short:'苗栗',addr:'苗栗市為公路8號3樓（新竹客運樓上）',fire1:{d1:['13:30~17:30'],d2:['08:30~11:30','12:30~16:30','16:30~17:30']},fire2:['09:00~12:00','13:00~15:00','15:00~16:00']}
+  '澎湖縣':{short:'澎湖',addr:'澎湖縣馬公市大賢街160號（勞工育樂中心）',fire1:{d1:['13:00~17:00'],d2:['08:30~11:30','12:30~16:30','16:30~17:30']},fire2Start:'09:00'},
+  '金門縣':{short:'金門',addr:'金門縣金寧鄉大學路1號（金門大學）',fire1:{d1:['13:00~17:00'],d2:['08:30~11:30','12:30~16:30','16:30~17:30']},fire2Start:'09:00'},
+  '宜蘭縣':{short:'宜蘭',addr:'宜蘭縣宜蘭市神農路一段1號（宜蘭大學綜合大樓）',fire1:{d1:['13:00~17:00'],d2:['08:00~11:00','12:00~16:00','16:00~17:00']},fire2Start:'10:00'},
+  '苗栗縣':{short:'苗栗',addr:'苗栗市為公路8號3樓（新竹客運樓上）',fire1:{d1:['13:30~17:30'],d2:['08:30~11:30','12:30~16:30','16:30~17:30']},fire2Start:'09:00'}
 };
 const LOCAL_ROWS = {
   '防初':[{day:1,name:'消防知識及火災預防消防防護計畫',h:4},{day:2,name:'員工教育與自衛消防編組訓練',h:3},{day:2,name:'消防安全設備與防火避難設施',h:4},{day:2,name:'測驗',h:1,exam:true}],
@@ -816,10 +838,15 @@ const LOCAL_ROWS = {
 };
 const LKEY='local-sheet-v1';
 let L=null;
-function localDefaults(region,course,keep){
-  const g=LOCAL[region], rows=(course==='防複' && g.fire2Rows) ? g.fire2Rows : LOCAL_ROWS[course];
-  const times = course==='防初' ? [...g.fire1.d1,...g.fire1.d2] : g.fire2;
-  return { region, course, no:keep?keep.no:'', d1:keep?keep.d1:'', d2:keep?keep.d2:'', venue:g.addr,
+const FIRE2_LOCAL={
+  '09:00':{rows:[{day:1,name:'自衛消防編組實施要領',h:3},{day:1,name:'防火管理對策',h:2},{day:1,name:'測驗',h:1,exam:true}],times:['09:00~12:00','13:00~15:00','15:00~16:00']},
+  '10:00':{rows:[{day:1,name:'防火管理對策',h:2},{day:1,name:'自衛消防編組實施要領',h:3},{day:1,name:'測驗',h:1,exam:true}],times:['10:00~12:00','13:00~16:00','16:00~17:00']}
+};
+function localDefaults(region,course,keep,start){
+  const g=LOCAL[region], st=course==='防複'?(start||g.fire2Start||'09:00'):'';
+  const rows = course==='防複' ? FIRE2_LOCAL[st].rows : LOCAL_ROWS[course];
+  const times = course==='防初' ? [...g.fire1.d1,...g.fire1.d2] : FIRE2_LOCAL[st].times;
+  return { region, course, start:st, no:keep?keep.no:'', d1:keep?keep.d1:'', d2:keep?keep.d2:'', venue:g.addr,
     rows: rows.map((r,i)=>{ const [a,b]=times[i].split('~'); return {...r,start:a,end:b}; }) };
 }
 function loadLocal(){ try{ const t=localStorage.getItem(LKEY); if(t){ L=JSON.parse(t); return; } }catch(e){} L=localDefaults('澎湖縣','防複'); }
@@ -846,6 +873,7 @@ function renderLocal(){
       <label>${two?'第一天':'上課日期'}<input type="date" id="lD1" value="${L.d1}"></label>
       ${two?`<label>第二天<input type="date" id="lD2" value="${L.d2}"></label>`:''}
     </div>
+    ${two?'':`<label>開始時間<select id="lStart">${['09:00','10:00'].map(x=>`<option value="${x}" ${x===(L.start||L.rows[0].start)?'selected':''}>${FIRE2_LABEL[x]}${x===LOCAL[L.region].fire2Start?'（此地區預設）':''}</option>`).join('')}</select></label>`}
     <label>地點<input id="lVenue" value="${esc(L.venue)}"></label>
     <div id="lRows" style="display:flex;flex-direction:column;gap:6px"></div>
     <div class="preview" id="lPrev"></div>
@@ -872,6 +900,7 @@ function renderLocal(){
   g('lClose').onclick=()=>{ box.hidden=true; };
   g('lRegion').onchange=e=>{ L=localDefaults(e.target.value,L.course,L); saveLocal(); renderLocal(); };
   g('lCourse').onchange=e=>{ L=localDefaults(L.region,e.target.value,L); saveLocal(); renderLocal(); };
+  if(!two) g('lStart').onchange=e=>{ L=localDefaults(L.region,'防複',L,e.target.value); saveLocal(); renderLocal(); };
   g('lNo').onchange=e=>{ L.no=e.target.value.trim(); saveLocal(); renderLocal(); };
   g('lD1').onchange=e=>{ L.d1=e.target.value; if(two && e.target.value){ const d=new Date(e.target.value+'T00:00:00'); d.setDate(d.getDate()+1); L.d2=isoOf(d); } saveLocal(); renderLocal(); };
   if(two) g('lD2').onchange=e=>{ L.d2=e.target.value; saveLocal(); renderLocal(); };
