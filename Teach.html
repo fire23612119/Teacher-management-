@@ -1,0 +1,1068 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="講師排課">
+<meta name="theme-color" content="#f3f4f6">
+<title>講師排課助手</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: single phone column — session picker on top, one card per 授課時段, sticky action sheet for LINE messages */
+:root{
+  --bg:#f3f4f6; --surface:#ffffff; --ink:#1c2430; --muted:#5d6878; --line:#d9dde4;
+  --accent:#b3261e; --accent-soft:#fbe9e7;
+  --ok:#1e7a46; --ok-soft:#e3f3ea; --warn:#9a6200; --warn-soft:#fdf1d8; --bad:#b3261e; --bad-soft:#fbe9e7;
+  --wait:#4a5568; --wait-soft:#eceff3; --ask:#1d5fa8; --ask-soft:#e3eefb;
+  --line-green:#06c755; --line-ink:#ffffff;
+  --sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#12161c; --surface:#1b2129; --ink:#e7eaef; --muted:#9aa4b2; --line:#2e3742;
+  --accent:#ff8a80; --accent-soft:#3a1f1d;
+  --ok:#6fd39b; --ok-soft:#173025; --warn:#f2c46b; --warn-soft:#352a12; --bad:#ff8a80; --bad-soft:#3a1f1d;
+  --wait:#b7c0cc; --wait-soft:#252c35; --ask:#8cbcf5; --ask-soft:#182a40;
+  color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.55;-webkit-text-size-adjust:100%}
+.wrap{max-width:560px;margin:0 auto;padding-top:max(16px,env(safe-area-inset-top,0px));padding-bottom:120px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:14px}
+h1{font-size:20px;margin:0;text-wrap:balance}
+h2{font-size:16px;margin:0}
+.sub{color:var(--muted);font-size:13px;margin:0}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+select,input{font:inherit;font-size:16px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+label{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px;flex:1 1 140px;min-width:0}
+button,.btn{font:inherit;font-size:14px;font-weight:500;border-radius:8px;padding:8px 12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;justify-content:center}
+button:focus-visible,.btn:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ask);outline-offset:2px}
+.primary{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.line{background:var(--line-green);color:var(--line-ink);border-color:var(--line-green)}
+.okb{background:var(--ok-soft);color:var(--ok);border-color:transparent}
+.badb{background:var(--bad-soft);color:var(--bad);border-color:transparent}
+.ghost{background:transparent}
+.small{font-size:13px;padding:6px 10px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.tab{flex:0 0 auto;text-align:left;flex-direction:column;align-items:flex-start;gap:0;padding:8px 12px}
+.tab b{font-size:14px}.tab span{font-size:12px;color:var(--muted)}
+.tab[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.progress{height:6px;background:var(--wait-soft);border-radius:3px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--ok);transition:width .3s}
+.slot{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;border-left-width:4px}
+.slot[data-st="已確認"]{border-left-color:var(--ok)}
+.slot[data-st="已詢問"]{border-left-color:var(--ask)}
+.slot[data-st="待詢問"]{border-left-color:var(--wait)}
+.slot[data-st="無法配合"]{border-left-color:var(--bad)}
+.slot[data-st="未安排"]{border-left-color:var(--warn)}
+.when{font-size:13px;color:var(--muted)}
+.subj{font-weight:700;font-size:15px}
+.who{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.who .name{font-size:17px;font-weight:700}
+.pill{font-size:12px;font-weight:500;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.p-待詢問{background:var(--wait-soft);color:var(--wait)}
+.p-已詢問{background:var(--ask-soft);color:var(--ask)}
+.p-已確認{background:var(--ok-soft);color:var(--ok)}
+.p-未安排{background:var(--warn-soft);color:var(--warn)}
+.p-無法配合{background:var(--bad-soft);color:var(--bad)}
+.tag{font-size:12px;color:var(--warn);background:var(--warn-soft);border-radius:6px;padding:1px 7px}
+.fix{background:var(--bad-soft);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.fix h3{margin:0;font-size:13px;color:var(--bad)}
+.fix .opt{display:flex;flex-direction:column;gap:6px}
+.fix .hint{font-size:12px;color:var(--muted)}
+.exam{background:transparent;border:1px dashed var(--line);border-radius:12px;padding:10px 14px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.done{background:var(--ok-soft);border:1px solid var(--ok);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.done h2{color:var(--ok)}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;background:var(--surface)}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:500;white-space:nowrap}
+.log{font-size:12px;color:var(--muted);margin:0;padding-left:18px}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -8px 30px rgba(0,0,0,.18);border-radius:16px 16px 0 0;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));max-height:85%;overflow:auto}
+.sheet .in{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+textarea{font:inherit;font-size:16px;width:100%;min-height:240px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);color:var(--ink);resize:vertical}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--surface);padding:8px 14px;border-radius:999px;font-size:13px;z-index:30;max-width:90vw;text-align:center}
+.note{font-size:12px;color:var(--muted);background:var(--warn-soft);border-radius:8px;padding:8px 10px}
+details summary{cursor:pointer;font-size:13px;color:var(--muted)}
+.erow{border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
+.erow label{flex:1 1 200px}
+.erow .w-day{flex:1 1 90px}.erow .w-t{flex:1 1 100px}.erow .w-n{flex:1 1 120px}
+button:disabled{opacity:.5;cursor:default}
+.lrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
+.lrow .tm{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.lrow input[type=time]{width:7.2em}
+.lrow .nm{font-weight:700;font-size:14px}
+.lrow .hh{font-size:12px;color:var(--muted)}
+.lrow .hh.bad{color:var(--bad);font-weight:700}
+.preview{overflow-x:auto}
+.preview table td,.preview table th{white-space:nowrap}
+.parts{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:2px;border-left:2px solid var(--line);padding-left:8px}
+#alerts{display:flex;flex-direction:column;gap:8px}
+.alert{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;border-radius:10px;padding:10px 12px;font-size:14px;border:1px solid transparent;text-align:left;width:100%}
+.alert b{display:block}
+.a-bad{background:var(--bad-soft);color:var(--bad)}
+.a-warn{background:var(--warn-soft);color:var(--warn)}
+.a-ok{background:var(--ok-soft);color:var(--ok)}
+.a-info{background:var(--wait-soft);color:var(--wait)}
+.alert span{font-size:12px;opacity:.9}
+.chg td.changed{background:var(--warn-soft);font-weight:700}
+/* 雲端同步狀態 */
+.sync{align-self:flex-start;font-size:12px;padding:4px 12px;border-radius:999px;border:0;text-align:left;justify-content:flex-start}
+.sync[data-st="ok"]{background:var(--ok-soft);color:var(--ok)}
+.sync[data-st="busy"],.sync[data-st="pending"]{background:var(--ask-soft);color:var(--ask)}
+.sync[data-st="offline"],.sync[data-st="none"]{background:var(--warn-soft);color:var(--warn)}
+.sync[data-st="key"],.sync[data-st="conflict"]{background:var(--bad-soft);color:var(--bad)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="row between">
+    <div>
+      <h1>講師排課助手</h1>
+      <p class="sub">各地區第1順位已帶入</p>
+    </div>
+    <div class="row"><button class="small ghost" id="btnLocal" type="button">師資安排表（當地承辦）</button><button class="small ghost" id="btnNew" type="button">＋ 新增梯次</button></div>
+  </header>
+
+  <button type="button" class="sync" id="syncPill" data-st="none">☁ 尚未設定雲端</button>
+  <section class="panel" id="syncPanel" hidden>
+    <h2>雲端同步設定</h2>
+    <p class="sub">貼上 Apps Script 部署後的網址和金鑰。設定只存在這支手機，每支手機（或電腦）第一次使用時要設定一次。</p>
+    <label>Apps Script 網址<input id="syUrl" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label>金鑰<input id="syKey" autocomplete="off"></label>
+    <div class="row">
+      <button class="primary" id="sySave" type="button">儲存並連線</button>
+      <button class="ghost" id="syPull" type="button">重新讀取雲端</button>
+      <button class="ghost" id="syClose" type="button">收起</button>
+    </div>
+  </section>
+  <section id="syncBar"></section>
+
+  <form class="panel" id="newForm" hidden>
+    <h2>新增梯次</h2>
+    <div class="row">
+      <label>地區<select id="fRegion"></select></label>
+      <label>課程<select id="fCourse"></select></label>
+      <label>期別<input id="fNo" inputmode="numeric" placeholder="例：1523"></label>
+    </div>
+    <div class="row">
+      <label>第一天<input id="fD1" type="date"></label>
+      <label id="fD2wrap">第二天<input id="fD2" type="date"></label>
+      <label id="fD3wrap">第三天<input id="fD3" type="date"></label>
+    </div>
+    <label>場地<select id="fVenue"></select></label>
+    <p class="sub" id="fHint"></p>
+    <div class="row"><button class="primary" type="submit">建立並帶入基本組合</button><button type="button" class="ghost" id="btnCancel">取消</button></div>
+  </form>
+
+  <section class="panel" id="localPanel" hidden></section>
+  <section id="alerts" aria-label="提醒"></section>
+  <nav class="tabs" id="tabs" aria-label="梯次"></nav>
+  <main id="main" style="display:flex;flex-direction:column;gap:12px"></main>
+
+  <details>
+    <summary>講師設定（基本組合、支援講師）</summary>
+    <div class="panel" style="margin-top:8px" id="cfg"></div>
+  </details>
+  <button class="small ghost" id="btnReset" type="button" style="align-self:flex-start">重設成範例資料</button>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="in">
+    <div class="row between"><h2 id="shTitle">訊息</h2><button class="small ghost" id="shClose" type="button">關閉</button></div>
+    <textarea id="shText" aria-label="訊息內容"></textarea>
+    <div class="row">
+      <button class="primary" id="shCopy" type="button">複製訊息</button>
+      <a class="btn line" id="shLine" href="#" target="_blank" rel="noopener">用 LINE 傳送</a>
+    </div>
+    <p class="sub">按「用 LINE 傳送」會打開 LINE，選老師聊天室後送出。訊息送出後，狀態會改為「已詢問」。</p>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const COURSE = {
+  '防初': { full:'防火管理人初訓', days:2,
+    slots:[ {day:1,time:'13:00~17:00',hours:4},{day:2,time:'09:00~12:00',hours:3},{day:2,time:'13:00~17:00',hours:4} ],
+    subjects:[ {id:'A',name:'消防知識及火災預防消防防護計畫',hours:4,slot:0},
+               {id:'B',name:'員工教育與自衛消防編組訓練',hours:3,slot:1},
+               {id:'C',name:'消防安全設備與防火避難設施',hours:4,slot:2} ],
+    exam:{day:2,time:'17:00~18:00',hours:1} },
+  '防複': { full:'防火管理人複訓', days:1,
+    slots:[ {day:1,time:'09:00~12:00',hours:3},{day:1,time:'13:00~15:00',hours:2} ],
+    subjects:[ {id:'A',name:'自衛消防編組實施要領',hours:3,slot:0},
+               {id:'B',name:'防火管理對策',hours:2,slot:1} ],
+    exam:{day:1,time:'15:00~16:00',hours:1} },
+  '保初': { full:'保安監督人初訓', days:3, region:'桃園', maxHours:4,
+    slots:[ {day:1,time:'09:00~13:00',hours:4},{day:1,time:'13:30~17:30',hours:4},
+            {day:2,time:'09:00~13:00',hours:4},{day:2,time:'13:30~17:30',hours:4},
+            {day:3,time:'09:00~13:00',hours:4},{day:3,time:'13:30~17:30',hours:4} ],
+    subjects:[ {id:'A',name:'火災預防＋自衛消防編組',hours:4,slot:0,parts:[['火災預防',2],['自衛消防編組',2]]},
+               {id:'B',name:'消防安全設備＋消防知識',hours:4,slot:1,parts:[['消防安全設備之維護管理及操作要領',3],['消防知識',1]]},
+               {id:'C',name:'法規＋危險性工廠',hours:4,slot:2,parts:[['公共危險物品安全管理法規介紹',3],['危險性工廠之安全管理及災害應變',1]]},
+               {id:'D',name:'儲運＋危險設施檢查',hours:4,slot:3,parts:[['公共危險物品儲運安全基準',2],['危險設施檢查及操作要領',2]]},
+               {id:'E',name:'消防防災計畫',hours:4,slot:4,parts:[['消防防災計畫範例說明及實作撰寫',4]]},
+               {id:'F',name:'理化特性＋施工安全＋測驗',hours:4,slot:5,parts:[['公共危險物品理化特性及標示',2],['場所施工安全基準',1],['測驗',1]]} ],
+    exam:null },
+  '保複': { full:'保安監督人複訓', days:1,
+    slots:[ {day:1,time:'09:00~13:00',hours:4},{day:1,time:'13:30~17:30',hours:4} ],
+    subjects:[ {id:'A',name:'管理實務探討＋安全管理對策',hours:4,slot:0,parts:[['公共危險物品管理實務探討',2],['公共危險物品安全管理對策',2]]},
+               {id:'B',name:'處理作業基準＋防災計畫說明＋測驗',hours:4,slot:1,parts:[['公共危險物品處理作業基準',2],['消防防災計畫之說明與檢討',1],['測驗',1]]} ],
+    exam:null },
+  '保檢': { full:'保安檢查員', days:1,
+    slots:[ {day:1,time:'09:00~13:00',hours:4},{day:1,time:'13:30~17:30',hours:4} ],
+    subjects:[ {id:'A',name:'場所構造與設備之維護及檢查',hours:4,slot:0,parts:[['公共危險物品製造、儲存或處理場所構造與設備之維護及檢查',4]]},
+               {id:'B',name:'理化特性＋危險性工廠＋測驗',hours:4,slot:1,parts:[['公共危險物品理化特性及標示',2],['危險性工廠之安全管理及災害應變',1],['測驗',1]]} ],
+    exam:null }
+};
+const TEACHERS = {
+  '曾重榮':{unit:'前台北市政府消防局',tel:'0932-299705'},
+  '詹前洋':{unit:'台北市消防局',tel:'02-23612119'},
+  '黃琦初':{unit:'基隆市消防局',tel:'02-24302691'},
+  '林依蘋':{unit:'臺北市消防局',tel:'02-27297668'},
+  '陳勇安':{unit:'臺北市政府消防局',tel:'0938-739777'},
+  '林志淵':{},'賴志忠':{},'陳星斈':{},'林煒智':{},'藍御禎':{},'簡奕帆':{},'陳子喬':{},'吳佰餘':{}
+};
+const REGIONS = {
+  '台北':{venues:['台北市中正區開封街一段32號5樓-1','台北市中正區忠孝西路一段100號3樓C31教室','台北市中正區重慶南路一段10號6樓'],fire1:['13:00','09:00'],fire2:'09:00'},
+  '基隆':{venues:['基隆市信義區義七路40號（崇右影藝科技大學）'],fire1:['13:00','08:30'],fire2:'09:00'},
+  '桃園':{venues:['桃園市桃園區中華路27號3樓','桃園市桃園區民權路6號4樓之1 E教室'],fire1:['13:00','08:30'],fire2:'13:00'},
+  '中壢':{venues:['桃園市中壢區新興路102巷11號4樓401教室'],fire1:['13:00','09:00'],fire2:'09:00'},
+  '新竹':{venues:['新竹市中華路二段310號3樓（直航租車樓上）'],fire1:['13:30','08:30'],fire2:'10:00'},
+  '台中':{venues:['台中市復興路三段503號2樓（甄戰顧問學習中心）'],fire1:['13:00','08:30'],fire2:'09:00'},
+  '南投':{venues:['南投縣南投市南崗二路85號2樓綜合教室（南投縣立婦幼館）'],fire1:['13:00','08:30'],fire2:'09:00'},
+  '嘉義':{venues:['嘉義市西區玉康路160號（嘉義市再耕園）'],fire1:['13:30','09:00'],fire2:'09:00'},
+  '台南':{venues:['台南市永華路2段206號（台南消防訓練中心）'],fire1:['13:30','09:00'],fire2:'09:00'},
+  '高雄':{venues:['高雄市八德一路332號2樓（碩士補習班）'],fire1:['13:30','09:00'],fire2:'09:00'},
+  '花蓮':{venues:['花蓮市華西路123號（東華大學美崙校區）'],fire1:['13:30','09:00'],fire2:'09:00'}
+};
+const LOCAL_REGIONS=['宜蘭','澎湖','金門','苗栗'];
+const COURSE_ORDER=['防初','防複','保初','保複','保檢'];
+function addH(t,h){ const m=toMin(t)+h*60; return fmt(m); }
+function span(t,h){ return `${t}~${addH(t,h)}`; }
+// course template for one region: times follow the plans for 台北/桃園 and the website for the rest
+function buildTpl(region,course){
+  const base=JSON.parse(JSON.stringify(COURSE[course])); base.region=region;
+  const R=REGIONS[region]||REGIONS['台北'];
+  if(course==='防初' && region!=='台北'){
+    if(region==='桃園'){
+      base.slots=[{day:1,time:'13:00~17:00',hours:4},{day:2,time:'08:30~12:30',hours:4},{day:2,time:'13:00~16:00',hours:3}];
+      base.subjects.find(x=>x.id==='C').slot=0; base.subjects.find(x=>x.id==='A').slot=1; base.subjects.find(x=>x.id==='B').slot=2;
+      base.exam={day:2,time:'16:00~17:00',hours:1};
+    } else {
+      const [a,b]=R.fire1, b2=addH(b,4);
+      if(region==='台南'){
+        base.slots=[{day:1,time:span(a,2),hours:2},{day:1,time:span(addH(a,2),2),hours:2},{day:2,time:span(b,3),hours:3},{day:2,time:span(b2,4),hours:4}];
+        base.subjects=[{id:'A1',name:'消防知識及火災預防',hours:2,slot:0},{id:'A2',name:'消防防護計畫',hours:2,slot:1},
+          {id:'B',name:'員工教育與自衛消防編組訓練',hours:3,slot:2},{id:'C',name:'消防安全設備與防火避難設施',hours:4,slot:3}];
+      } else {
+        base.slots=[{day:1,time:span(a,4),hours:4},{day:2,time:span(b,3),hours:3},{day:2,time:span(b2,4),hours:4}];
+      }
+      base.exam={day:2,time:span(addH(b2,4),1),hours:1};
+    }
+  }
+  if(course==='防複' && region!=='台北'){
+    if(region==='桃園'){ base.slots=[{day:1,time:'13:00~16:00',hours:3},{day:1,time:'16:00~18:00',hours:2}]; base.exam={day:1,time:'18:00~19:00',hours:1}; }
+    else if(R.fire2==='10:00'){ // 10點開始：上午先上防火管理對策2小時，下午13:00再上3小時
+      base.slots=[{day:1,time:'10:00~12:00',hours:2},{day:1,time:'13:00~16:00',hours:3}];
+      base.subjects.find(x=>x.id==='B').slot=0; base.subjects.find(x=>x.id==='A').slot=1;
+      base.exam={day:1,time:'16:00~17:00',hours:1}; }
+    else { const a=R.fire2, b=addH(a,4); base.slots=[{day:1,time:span(a,3),hours:3},{day:1,time:span(b,2),hours:2}]; base.exam={day:1,time:span(addH(b,2),1),hours:1}; }
+  }
+  return base;
+}
+function CT(s){ if(!s.tpl) s.tpl=buildTpl(s.region,s.course); return s.tpl; }
+function cfgOf(s){ return S.cfg[`${s.region}|${s.course}`] || {base:{},backup:{},note:{}}; }
+const DEFAULT_CFG = {"台北|防初": {"base": {"A": "曾重榮", "C": "黃琦初", "B": "詹前洋"}, "backup": {"A": [], "C": ["陳勇安"], "B": []}, "note": {}}, "台北|防複": {"base": {"B": "曾重榮", "A": ""}, "backup": {"B": ["詹前洋"], "A": ["曾重榮", "張瓊云", "詹前洋"]}, "note": {}}, "台北|保初": {"base": {"A": "陳勇安", "B": "黃琦初", "C": "林煒智", "D": "林依蘋", "E": "陳子喬", "F": "詹前洋"}, "backup": {"A": [], "B": [], "C": [], "D": [], "E": [], "F": []}, "note": {}}, "基隆|防初": {"base": {"A": "王博昇", "C": "黃琦初", "B": "陳進源"}, "backup": {"A": [], "C": [], "B": []}, "note": {}}, "基隆|防複": {"base": {"B": "陳進源", "A": "黃琦初"}, "backup": {"B": [], "A": []}, "note": {}}, "桃園|防初": {"base": {"A": "林宜鋒", "C": "吳佰餘", "B": "賴志忠"}, "backup": {"A": [], "C": ["賴志忠"], "B": ["簡奕帆", "吳佰餘"]}, "note": {}}, "桃園|防複": {"base": {"B": "吳佰餘", "A": "賴志忠"}, "backup": {"B": ["簡奕帆"], "A": ["林宜鋒"]}, "note": {}}, "桃園|保複": {"base": {"A": "陳勇安", "B": "吳佰餘"}, "backup": {"A": [], "B": []}, "note": {}}, "中壢|保檢": {"base": {"A": "林煒智", "B": "吳佰餘"}, "backup": {"A": [], "B": []}, "note": {}}, "新竹|防初": {"base": {"A": "張翰章", "C": "方鈞業", "B": "黃文賢"}, "backup": {"A": [], "C": [], "B": []}, "note": {"B": "先固定排定，蘇系妙會調動，當天不一定同人(類似花蓮)"}}, "新竹|防複": {"base": {"B": "黃文賢", "A": "方鈞業"}, "backup": {"B": [], "A": ["葉瓊鎂"]}, "note": {}}, "台中|防初": {"base": {"A": "", "C": "", "B": "謝承達"}, "backup": {"A": ["姚東菱", "王星桂"], "C": [], "B": []}, "note": {}}, "台中|防複": {"base": {"B": "", "A": ""}, "backup": {"B": ["許佳莉", "王星桂"], "A": ["柯俊榕", "陳信凱"]}, "note": {}}, "南投|防初": {"base": {"A": "王繼增", "C": "金可翰", "B": "詹千弦"}, "backup": {"A": [], "C": [], "B": []}, "note": {"A": "116年可能要換承辦上課", "C": "金可翰 --講得好"}}, "南投|防複": {"base": {"B": "詹千弦", "A": "王繼增"}, "backup": {"B": [], "A": []}, "note": {}}, "嘉義|防初": {"base": {"A": "謝榮展", "C": "許銘仁", "B": "連盈凱"}, "backup": {"A": [], "C": ["黃昭勝"], "B": ["張維達"]}, "note": {}}, "嘉義|防複": {"base": {"B": "謝榮展", "A": "王景賓"}, "backup": {"B": ["許銘仁"], "A": []}, "note": {}}, "台南|防初": {"base": {"A1": "陳明辰", "A2": "吳博弘", "C": "陳振雄", "B": "葉偉德"}, "backup": {"A1": ["林育碩"], "A2": [], "C": ["蔡牧原"], "B": ["廖鼎鈞"]}, "note": {}}, "台南|防複": {"base": {"B": "王騰毅", "A": "石家源"}, "backup": {"B": ["林育碩"], "A": []}, "note": {}}, "花蓮|防初": {"base": {"A": "李漢龍", "C": "黃文鴻", "B": "黃文鴻"}, "backup": {"A": [], "C": [], "B": []}, "note": {}}, "花蓮|防複": {"base": {"B": "黃文鴻", "A": "李漢龍"}, "backup": {"B": [], "A": []}, "note": {}}, "高雄|防初": {"base": {"A": "柯沛鳳", "C": "吳坤賢", "B": "梁哲維"}, "backup": {"A": [], "C": [], "B": []}, "note": {}}, "高雄|防複": {"base": {"B": "柯沛鳳", "A": "吳坤賢"}, "backup": {"B": ["梁哲維"], "A": []}, "note": {}}};
+const STORE='instructor-scheduler-v4';
+const WD='日一二三四五六';
+
+function sample(){
+  const TP=REGIONS['台北'].venues[0];
+  const s1 = makeSession('台北','防初','1522','2026-11-26','2026-11-27',TP, DEFAULT_CFG);
+  s1.assign[0].status='已確認'; s1.assign[1].status='已詢問';
+  s1.log=['範例：第1522期已帶入基本組合（曾重榮／詹前洋／黃琦初）'];
+  const s2 = makeSession('台北','防複','1960','2026-11-16','',TP, DEFAULT_CFG);
+  s2.assign[0].teacher='詹前洋'; s2.assign.forEach(a=>a.status='已確認');
+  s2.doc={date:'2026-10-23',no:'1150000016',snap:snapOf(s2)};
+  s2.assign[0].teacher='陳勇安'; s2.assign[0].status='已確認';
+  s2.log=['範例：發文後詹前洋臨時有事，改請陳勇安','範例：115/10/23 已發文（消教字第1150000016號）'];
+  const s3 = makeSession('台北','保初','230','2026-12-09','2026-12-10',TP, DEFAULT_CFG,'2026-12-11');
+  s3.assign[0].status='已確認'; s3.assign[1].status='已確認'; s3.assign[2].status='無法配合'; s3.assign[3].status='已詢問';
+  s3.log=['範例：林煒智 12/10 上午無法配合','範例：第230期已帶入台北保初第1順位（6 位講師各 4 小時）'];
+  const s4 = makeSession('台中','防初','S0601','2026-12-03','2026-12-04',REGIONS['台中'].venues[0], DEFAULT_CFG);
+  s4.log=['範例：台中防初還有科目沒定第1順位，顯示「未安排」'];
+  return {cfg:JSON.parse(JSON.stringify(DEFAULT_CFG)), sessions:[s1,s2,s3,s4], current:s4.id};
+}
+function makeSession(region,course,no,d1,d2,venue,cfg,d3){
+  const c=buildTpl(region,course), cf=cfg[`${region}|${course}`]||{base:{}};
+  return { id:'s'+Date.now()+Math.random().toString(36).slice(2,6), region, course, tpl:c, no, d1, d2:c.days>1?d2:'', d3:c.days>2?(d3||''):'', venue,
+    exam:'消防局派員督導',
+    assign:c.slots.map((sl,i)=>{ const sub=c.subjects.find(x=>x.slot===i); const t=(cf.base[sub.id]||'').trim(); return {subj:sub.id, teacher:t, status:t?'待詢問':'未安排', reask:false}; }),
+    log:[] };
+}
+let S;
+function load(){ try{ const raw=localStorage.getItem(STORE); if(raw){ S=JSON.parse(raw); return; } }catch(e){} S=sample(); }
+// 先存在手機（離線也不會掉），再排程上傳到 Google 試算表
+function save(){ try{ localStorage.setItem(STORE,JSON.stringify(S)); }catch(e){} schedulePush(); }
+
+function roc(iso){ if(!iso) return '（未填）'; const d=new Date(iso+'T00:00:00'); return `${d.getFullYear()-1911}年${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）`; }
+function rocShort(iso){ if(!iso) return ''; const d=new Date(iso+'T00:00:00'); return `${d.getFullYear()-1911}年${d.getMonth()+1}月${d.getDate()}日`; }
+function dayDate(s,day){ return [s.d1,s.d2,s.d3][day-1]||''; }
+function cur(){ return S.sessions.find(x=>x.id===S.current)||S.sessions[0]; }
+function subj(s,id){ return CT(s).subjects.find(x=>x.id===id); }
+function SL(s){ return s.slots || CT(s).slots; }
+function EX(s){ return s.examSlot || CT(s).exam; }
+function hasParts(s){ return CT(s).subjects.some(x=>x.parts); }
+function fmt(m){ return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`; }
+// one slot -> the rows that go into the 計畫書 (a 保初 block holds several subjects)
+function partsOf(s,i){
+  const sl=SL(s)[i], sb=subj(s,s.assign[i].subj);
+  if(!sb.parts) return [{name:sb.name,time:sl.time,hours:sl.hours}];
+  let t=toMin(sl.time.split('~')[0]);
+  return sb.parts.map(([n,h])=>{ const a=t; t+=h*60; return {name:n,time:`${fmt(a)}~${fmt(t)}`,hours:h}; });
+}
+function hoursByTeacher(s){ const m={}; s.assign.forEach((a,i)=>{ if(a.teacher) m[a.teacher]=(m[a.teacher]||0)+SL(s)[i].hours; }); return m; }
+// returns an error message if putting teacher n into slot i breaks the per-session hour cap
+function capError(s,i,n){
+  const c=CT(s); if(!c.maxHours) return '';
+  const h=s.assign.reduce((t,a,j)=> t+(j!==i && a.teacher===n ? SL(s)[j].hours : 0),0) + SL(s)[i].hours;
+  return h>c.maxHours ? `${n} 已排其他區塊，${c.full}每位講師整個梯次最多 ${c.maxHours} 小時` : '';
+}
+function toMin(t){ const m=/(\d{1,2}):(\d{2})/.exec(t||''); return m? (+m[1])*60+(+m[2]) : NaN; }
+function hoursOf(time){ const [a,b]=String(time).split('~'); return Math.round((toMin(b)-toMin(a))/6)/10; }
+
+// ---- 師資異動（重新排課） ----
+let draft=null;
+function startEdit(s){
+  draft={sid:s.id, rows:s.assign.map((a,i)=>{ const sl=SL(s)[i], [st,en]=sl.time.split('~'); return {day:sl.day,start:st,end:en,subj:a.subj,teacher:a.teacher}; }),
+    exam:(()=>{ const e=EX(s); if(!e) return null; const [st,en]=e.time.split('~'); return {day:e.day,start:st,end:en}; })(), err:[] };
+  render(); window.scrollTo({top:0,behavior:'smooth'});
+}
+function editPanel(s){
+  const c=CT(s), box=document.createElement('section'); box.className='panel edit';
+  box.innerHTML=`<h2>師資異動</h2><p class="sub">已帶入目前的安排。只換老師就改姓名；要大改就調整時間、科目，儲存後有變動的老師會退回「待詢問」，沒變的維持原狀態。</p>`;
+  const dl=document.createElement('datalist'); dl.id='dl-t';
+  const names=new Set([...Object.keys(TEACHERS), ...Object.values(cfgOf(s).backup).flat(), ...Object.values(cfgOf(s).base)]);
+  names.forEach(n=>{ const o=document.createElement('option'); o.value=n; dl.appendChild(o); }); box.appendChild(dl);
+  const dayOpts=d=>Array.from({length:c.days},(_,k)=>`<option value="${k+1}" ${d===k+1?'selected':''}>第${k+1}天</option>`).join('');
+  draft.rows.forEach((r,k)=>{
+    const el=document.createElement('div'); el.className='erow';
+    el.innerHTML=`<div class="row">
+        ${c.days>1?`<label class="w-day">日期<select id="e-day-${k}">${dayOpts(r.day)}</select></label>`:''}
+        <label class="w-t">開始<input type="time" id="e-st-${k}" value="${r.start}"></label>
+        <label class="w-t">結束<input type="time" id="e-en-${k}" value="${r.end}"></label>
+      </div>
+      <div class="row">
+        <label>科目<select id="e-sj-${k}">${c.subjects.map(x=>`<option value="${x.id}" ${x.id===r.subj?'selected':''}>${esc(x.name)}（${x.hours}h）</option>`).join('')}</select></label>
+        <label class="w-n">講師<input id="e-tc-${k}" list="dl-t" value="${esc(r.teacher)}"></label>
+      </div>`;
+    box.appendChild(el);
+  });
+  if(draft.exam){ const ex=document.createElement('div'); ex.className='erow';
+  ex.innerHTML=`<div class="row"><b style="flex:1 1 100%">測驗</b>${c.days>1?`<label class="w-day">日期<select id="e-day-x">${dayOpts(draft.exam.day)}</select></label>`:''}
+    <label class="w-t">開始<input type="time" id="e-st-x" value="${draft.exam.start}"></label><label class="w-t">結束<input type="time" id="e-en-x" value="${draft.exam.end}"></label></div>`;
+  box.appendChild(ex); }
+  if(draft.err.length){ const e=document.createElement('div'); e.className='fix'; e.innerHTML=`<h3>還不能儲存</h3>${draft.err.map(t=>`<div class="hint">• ${esc(t)}</div>`).join('')}`; box.appendChild(e); }
+  const r=document.createElement('div'); r.className='row';
+  r.append(btn('儲存異動','primary',()=>saveEdit(s)), btn('取消','ghost',()=>{ draft=null; render(); }));
+  box.appendChild(r);
+  return box;
+}
+function readDraft(s){
+  const c=CT(s), g=id=>document.getElementById(id);
+  draft.rows=draft.rows.map((r,k)=>({day:c.days>1?+g('e-day-'+k).value:1,start:g('e-st-'+k).value,end:g('e-en-'+k).value,subj:g('e-sj-'+k).value,teacher:g('e-tc-'+k).value.trim()}));
+  if(draft.exam) draft.exam={day:c.days>1?+g('e-day-x').value:1,start:g('e-st-x').value,end:g('e-en-x').value};
+}
+function saveEdit(s){
+  readDraft(s);
+  const c=CT(s), err=[], rows=draft.rows;
+  c.subjects.forEach(sb=>{ const n=rows.filter(r=>r.subj===sb.id).length; if(n!==1) err.push(`「${sb.name}」出現 ${n} 次，每科要剛好一次`); });
+  rows.forEach(r=>{ const sb=subj(s,r.subj), h=hoursOf(`${r.start}~${r.end}`);
+    if(!r.teacher) err.push(`「${sb.name}」還沒填講師`);
+    if(!(h>0)) err.push(`「${sb.name}」的時間不正確`);
+    else if(h!==sb.hours) err.push(`「${sb.name}」要 ${sb.hours} 小時，目前排了 ${h} 小時`); });
+  if(draft.exam){ const hx=hoursOf(`${draft.exam.start}~${draft.exam.end}`); if(hx!==1) err.push(`測驗要 1 小時，目前排了 ${hx||0} 小時`); }
+  if(c.maxHours){ const m={}; rows.forEach(r=>{ if(r.teacher) m[r.teacher]=(m[r.teacher]||0)+(hoursOf(`${r.start}~${r.end}`)||0); });
+    Object.entries(m).forEach(([t,hh])=>{ if(hh>c.maxHours) err.push(`${t} 排了 ${hh} 小時，${c.full}每位講師整個梯次最多 ${c.maxHours} 小時`); }); }
+  const all=[...rows.map(r=>({...r,name:subj(s,r.subj).name})),...(draft.exam?[{...draft.exam,name:'測驗'}]:[])];
+  all.forEach((a,i)=>all.forEach((b,j)=>{ if(i<j && a.day===b.day && toMin(a.start)<toMin(b.end) && toMin(b.start)<toMin(a.end)) err.push(`「${a.name}」和「${b.name}」時間重疊`); }));
+  draft.err=err; if(err.length){ render(); return; }
+  // compare with the current arrangement
+  const before={}; s.assign.forEach((a,i)=>{ before[a.subj]={teacher:a.teacher,day:SL(s)[i].day,time:SL(s)[i].time,status:a.status,reask:a.reask}; });
+  rows.sort((x,y)=>x.day-y.day||toMin(x.start)-toMin(y.start));
+  const changes=[], newAssign=[], newSlots=[];
+  rows.forEach(r=>{ const time=`${r.start}~${r.end}`, b=before[r.subj], sb=subj(s,r.subj);
+    newSlots.push({day:r.day,time,hours:hoursOf(time)});
+    if(b.teacher===r.teacher && b.day===r.day && b.time===time){ newAssign.push({subj:r.subj,teacher:r.teacher,status:b.status,reask:b.reask}); }
+    else if(b.teacher===r.teacher){ newAssign.push({subj:r.subj,teacher:r.teacher,status:'待詢問',reask:true}); changes.push(`${sb.name}：${r.teacher} 改到第${r.day}天 ${time}`); }
+    else { newAssign.push({subj:r.subj,teacher:r.teacher,status:'待詢問',reask:false}); changes.push(`${sb.name}：${b.teacher} → ${r.teacher}（第${r.day}天 ${time}）`); }
+  });
+  const examTime=draft.exam?`${draft.exam.start}~${draft.exam.end}`:'', oldEx=EX(s);
+  if(draft.exam && (oldEx.day!==draft.exam.day || oldEx.time!==examTime)) changes.push(`測驗改到第${draft.exam.day}天 ${examTime}`);
+  const kept=new Set(newAssign.map(a=>a.teacher));
+  const dropped=[...new Set(s.assign.map(a=>a.teacher))].filter(t=>t && !kept.has(t));
+  dropped.forEach(t=>{ const items=s.assign.map((a,i)=>({a,i})).filter(x=>x.a.teacher===t).map(({a,i})=>({date:dayDate(s,SL(s)[i].day),time:SL(s)[i].time,subj:subj(s,a.subj).name}));
+    (s.notify=s.notify||[]).push({teacher:t,items,done:false}); });
+  s.assign=newAssign; s.slots=newSlots; if(draft.exam) s.examSlot={day:draft.exam.day,time:examTime,hours:1};
+  addLog(s, changes.length? `師資異動：${changes.join('；')}` : '師資異動：沒有變動');
+  draft=null; save(); render();
+  toast(changes.length? `已儲存，${newAssign.filter(a=>a.status==='待詢問').length} 位老師要重新確認` : '沒有變動');
+}
+function cancelMsg(s,n){
+  const c=CT(s);
+  let t=`${n.teacher.charAt(0)}老師您好：\n消防教育學術研究基金會，想跟您說明課程調整🙏\n\n【${c.full} 第${s.no}期】\n原訂請您授課：\n`;
+  n.items.forEach(it=>{ t+=`📅 ${roc(it.date)} ${it.time}\n📖 ${it.subj}\n`; });
+  t+=`\n因講師時段重新安排，這次就先不麻煩您了，造成不便請見諒。謝謝您！`;
+  return t;
+}
+function notifyBox(s){
+  const pend=(s.notify||[]).filter(n=>!n.done); if(!pend.length) return null;
+  const box=document.createElement('section'); box.className='fix';
+  box.innerHTML='<h3>異動後不用上課的老師，記得通知</h3>';
+  pend.forEach(n=>{ const r=document.createElement('div'); r.className='row between';
+    r.innerHTML=`<span><b>${esc(n.teacher)}</b>　<span class="sub">${n.items.map(i=>esc(i.subj)).join('、')}</span></span>`;
+    const g=document.createElement('div'); g.className='row';
+    g.append(btn('傳 LINE 通知','line small',()=>openCustom(s,n.teacher,cancelMsg(s,n),()=>{ n.done=true; addLog(s,`已通知 ${n.teacher} 不用上課`); save(); render(); })),
+             btn('已通知','small',()=>{ n.done=true; addLog(s,`已通知 ${n.teacher} 不用上課`); save(); render(); }));
+    r.appendChild(g); box.appendChild(r); });
+  return box;
+}
+function stamp(){ const d=new Date(); return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; }
+function addLog(s,t){ s.log.unshift(`${stamp()}　${t}`); }
+function esc(t){ return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function toast(t){ const el=document.getElementById('toast'); el.textContent=t; el.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>el.hidden=true,2400); }
+
+function renderTabs(){
+  const box=document.getElementById('tabs'); box.innerHTML='';
+  S.sessions.forEach(s=>{
+    const okN=s.assign.filter(a=>a.status==='已確認').length;
+    const b=document.createElement('button'); b.type='button'; b.className='tab'; b.setAttribute('aria-pressed',s.id===S.current);
+    b.innerHTML=`<b>${s.region}${s.course} 第${esc(s.no)}期</b><span>${rocShort(s.d1)}｜${okN}/${s.assign.length} 已確認</span>`;
+    b.onclick=()=>{S.current=s.id; save(); render();};
+    box.appendChild(b);
+  });
+}
+
+// ---- 發文提醒 ----
+const DOC_DAYS=20;
+function isoOf(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function today0(){ const d=new Date(); d.setHours(0,0,0,0); return d; }
+function deadlineOf(s){ if(!s.d1) return null; const d=new Date(s.d1+'T00:00:00'); d.setDate(d.getDate()-DOC_DAYS); while(d.getDay()===0||d.getDay()===6) d.setDate(d.getDate()-1); return d; }
+function daysTo(d){ return Math.round((d-today0())/86400000); }
+function rocD(d){ return roc(isoOf(d)); }
+function snapOf(s){
+  const examWho = s.exam==='同最後一位'? s.assign[s.assign.length-1].teacher : (s.exam==='（空白）'?'':s.exam);
+  const rows=[]; s.assign.forEach((a,i)=>partsOf(s,i).forEach(p=>rows.push({iso:dayDate(s,SL(s)[i].day)||'',time:p.time,subj:p.name,teacher:a.teacher})));
+  if(EX(s)) rows.push({iso:dayDate(s,EX(s).day)||'',time:EX(s).time,subj:'測驗',teacher:examWho});
+  rows.sort((x,y)=>x.iso.localeCompare(y.iso)||x.time.localeCompare(y.time));
+  return rows;
+}
+function lastIssued(s){ return (s.chg&&s.chg.length)? s.chg[s.chg.length-1].snap : (s.doc&&s.doc.snap); }
+function needChangeDoc(s){ return !!s.doc && JSON.stringify(snapOf(s))!==JSON.stringify(lastIssued(s)); }
+function allOkOf(s){ return s.assign.every(a=>a.status==='已確認'); }
+
+function renderAlerts(){
+  const box=document.getElementById('alerts'); box.innerHTML='';
+  const items=[];
+  S.sessions.forEach(s=>{
+    const name=`${s.course} 第${s.no}期`;
+    if(needChangeDoc(s)) items.push({cls:'a-bad',s,t:`${name}：發文後師資有異動，需發異動文`,d:`上課日 ${roc(s.d1)}，還有 ${daysTo(new Date(s.d1+'T00:00:00'))} 天`,w:0});
+    else if(!s.doc){ const dl=deadlineOf(s); if(!dl) return; const n=daysTo(dl);
+      if(n<0) items.push({cls:'a-bad',s,t:`${name}：發文已逾期 ${-n} 天`,d:`期限 ${rocD(dl)}，上課日 ${roc(s.d1)}`,w:1});
+      else if(n<=7) items.push({cls:'a-warn',s,t:`${name}：${n===0?'今天':'剩 '+n+' 天'}要完成發文`,d:`期限 ${rocD(dl)}${allOkOf(s)?'':'，還有老師未確認'}`,w:2});
+    }
+  });
+  items.sort((a,b)=>a.w-b.w);
+  if(!items.length){ const p=document.createElement('div'); p.className='alert a-ok'; p.innerHTML='<div><b>目前沒有待辦提醒</b><span>發文期限 7 天內、逾期或需發異動文的梯次會顯示在這裡</span></div>'; box.appendChild(p); return; }
+  items.forEach(it=>{ const b=document.createElement('button'); b.type='button'; b.className='alert '+it.cls;
+    b.innerHTML=`<div><b>${esc(it.t)}</b><span>${esc(it.d)}</span></div><span>查看 ›</span>`;
+    b.onclick=()=>{ S.current=it.s.id; save(); render(); document.getElementById('docPanel')&&document.getElementById('docPanel').scrollIntoView({behavior:'smooth',block:'start'}); };
+    box.appendChild(b); });
+}
+
+function docInputs(prefix,s){
+  const r=document.createElement('div'); r.className='row';
+  r.innerHTML=`<label>發文日期<input type="date" id="${prefix}-d-${s.id}" value="${isoOf(today0())}"></label><label>發文文號（消教字第…號）<input id="${prefix}-n-${s.id}" inputmode="numeric" placeholder="例：1150000123"></label>`;
+  return r;
+}
+function docPanel(s){
+  const box=document.createElement('section'); box.className='panel'; box.id='docPanel';
+  const allOk=allOkOf(s), dl=deadlineOf(s);
+  if(!s.doc){
+    const n=dl?daysTo(dl):null;
+    const st = n===null?['a-info','未填上課日']: n<0?['a-bad',`已逾期 ${-n} 天`]: n<=7?['a-warn',n===0?'今天到期':`剩 ${n} 天`]:['a-info',`剩 ${n} 天`];
+    box.innerHTML=`<div class="row between"><h2>發文</h2><span class="pill ${st[0]}">${st[1]}</span></div>
+      <p class="sub">開課 20 日前要完成發文。本梯次期限：<b>${dl?rocD(dl):'—'}</b>（遇週末提前到週五）</p>
+      ${allOk?'':'<p class="note">還有老師未確認。建議全部確認後再發文，計畫書上的師資才是正確的。</p>'}`;
+    box.appendChild(docInputs('doc',s));
+    box.appendChild(btn('登記已發文','primary',()=>{
+      const d=document.getElementById('doc-d-'+s.id).value, no=document.getElementById('doc-n-'+s.id).value.trim();
+      if(!d){ toast('請填發文日期'); return; }
+      s.doc={date:d,no,snap:snapOf(s)}; s.chg=[];
+      addLog(s,`已發文 ${rocShort(d)}${no?'（消教字第'+no+'號）':''}，師資表已存為「異動前」版本`);
+      save(); render(); toast('已登記發文'); }));
+    return box;
+  }
+  const late = daysTo(new Date(s.doc.date+'T00:00:00')) > (dl?daysTo(dl):0);
+  box.innerHTML=`<div class="row between"><h2>發文</h2><span class="pill p-已確認">已發文</span></div>
+    <p class="sub">${rocShort(s.doc.date)}${s.doc.no?'　消教字第'+esc(s.doc.no)+'號':''}${late?'　<span class="tag">晚於期限</span>':''}</p>
+    ${(s.chg||[]).map((c,k)=>`<p class="sub">第${k+1}次異動文：${rocShort(c.date)}${c.no?'　消教字第'+esc(c.no)+'號':''}</p>`).join('')}`;
+  if(needChangeDoc(s)){
+    const before=lastIssued(s), after=snapOf(s);
+    const fx=document.createElement('div'); fx.className='fix';
+    const rows=before.map(b=>{ const a=after.find(x=>x.subj===b.subj)||{}; return {b,a}; });
+    fx.innerHTML=`<h3>發文後師資有異動，需發異動文</h3>
+      <div class="tbl chg"><table><thead><tr><th>課程</th><th>異動前</th><th>異動後</th></tr></thead><tbody>${rows.map(({b,a})=>{
+        const ch = a.teacher!==b.teacher || a.iso!==b.iso || a.time!==b.time;
+        const cell=r=>`${esc(r.teacher||'')}<br><span class="sub mono">${rocShort(r.iso)} ${r.time||''}</span>`;
+        return `<tr><td>${esc(b.subj)}</td><td>${cell(b)}</td><td class="${ch?'changed':''}">${cell(a)}</td></tr>`; }).join('')}</tbody></table></div>
+      ${allOk?'':'<p class="hint">新的老師還沒確認，確認後再發異動文。</p>'}`;
+    const before4=[['日期','時間','課程','講師名'].join('\t'),...before.map(r=>[rocShort(r.iso),r.time,r.subj,r.teacher].join('\t'))];
+    const after4=[['日期','時間','課程','講師名'].join('\t'),...after.map(r=>[rocShort(r.iso),r.time,r.subj,r.teacher].join('\t'))];
+    const title=`${CT(s).full}第${s.no}期`;
+    const tsv=[title+'異動前師資表',...before4,'',title+'異動後師資表',...after4].join('\n');
+    const r=document.createElement('div'); r.className='row';
+    r.appendChild(btn('複製異動前／後師資表','small',()=>copy(tsv,'已複製異動前／後師資表')));
+    fx.appendChild(r);
+    fx.appendChild(docInputs('chg',s));
+    fx.appendChild(btn('登記異動文已發','primary',()=>{
+      const d=document.getElementById('chg-d-'+s.id).value, no=document.getElementById('chg-n-'+s.id).value.trim();
+      if(!d){ toast('請填發文日期'); return; }
+      (s.chg=s.chg||[]).push({date:d,no,snap:snapOf(s)});
+      addLog(s,`已發異動文 ${rocShort(d)}${no?'（消教字第'+no+'號）':''}`);
+      save(); render(); toast('已登記異動文'); }));
+    box.appendChild(fx);
+  } else {
+    const p=document.createElement('p'); p.className='sub'; p.textContent='之後如果互換時段或換老師，這裡會自動提醒要發異動文。'; box.appendChild(p);
+  }
+  return box;
+}
+
+function render(){
+  renderAlerts();
+  renderTabs();
+  const s=cur(), main=document.getElementById('main'); main.innerHTML='';
+  if(!s){ main.innerHTML='<p class="sub">還沒有梯次，按「＋ 新增梯次」開始。</p>'; renderCfg(); return; }
+  const c=CT(s);
+  const okN=s.assign.filter(a=>a.status==='已確認').length;
+  const head=document.createElement('section'); head.className='panel';
+  head.innerHTML=`<div class="row between"><h2>${c.full} 第${esc(s.no)}期</h2><span class="sub mono">${okN}/${s.assign.length}</span></div>
+    <div class="progress"><i style="width:${okN/s.assign.length*100}%"></i></div>
+    <p class="sub">${[s.d1,s.d2,s.d3].filter(Boolean).map(roc).join('、')}<br>${esc(s.venue)}</p>
+    ${c.maxHours?(()=>{ const over=Object.entries(hoursByTeacher(s)).filter(([t,h])=>h>c.maxHours);
+      return over.length?`<p class="note" style="background:var(--bad-soft);color:var(--bad)">${over.map(([t,h])=>`${esc(t)} 排了 ${h} 小時`).join('、')}，超過 ${c.maxHours} 小時上限</p>`
+        :`<p class="sub">規則：每位講師整個梯次最多 ${c.maxHours} 小時，等於一人只上一個區塊。目前 ${new Set(s.assign.map(a=>a.teacher)).size} 位講師，沒有重複 ✓</p>`; })():''}`;
+  const eb=btn(draft&&draft.sid===s.id?'異動中…':'師資異動','small',()=>startEdit(s)); eb.style.alignSelf='flex-start'; if(draft&&draft.sid===s.id) eb.disabled=true;
+  head.appendChild(eb);
+  main.appendChild(head);
+  if(draft && draft.sid===s.id){ main.appendChild(editPanel(s)); renderCfg(); return; }
+  const nb=notifyBox(s); if(nb) main.appendChild(nb);
+
+  s.assign.forEach((a,i)=>main.appendChild(slotCard(s,a,i)));
+  s.assign.forEach((a,i)=>{ if(a.status==='無法配合') main.appendChild(fixBox(s,a,i)); });
+
+  if(EX(s)){ const ex=document.createElement('div'); ex.className='exam';
+  ex.innerHTML=`<div><div class="when">第${EX(s).day}天 ${roc(dayDate(s,EX(s).day))}　<span class="mono">${EX(s).time}</span>（${EX(s).hours}小時）</div><div class="subj">測驗</div></div>`;
+  const sel=document.createElement('select'); sel.id='exam-'+s.id; sel.setAttribute('aria-label','測驗監考');
+  const lastT=s.assign[s.assign.length-1].teacher;
+  ['消防局派員督導','（空白）',`同最後一位：${lastT||'（未安排）'}`].forEach(v=>{ const o=document.createElement('option'); o.textContent=v; sel.appendChild(o); });
+  sel.value = s.exam==='同最後一位'?`同最後一位：${lastT||'（未安排）'}`:s.exam;
+  sel.onchange=()=>{ s.exam = sel.value.startsWith('同最後一位')?'同最後一位':sel.value; save(); render(); };
+  ex.appendChild(sel); main.appendChild(ex); }
+
+  main.appendChild(rosterBox(s, okN===s.assign.length));
+  main.appendChild(docPanel(s));
+  if(okN===s.assign.length && !hasParts(s)) main.appendChild(doneBox(s));
+
+  if(s.log.length){ const lg=document.createElement('details'); lg.innerHTML=`<summary>異動紀錄（${s.log.length}）</summary><ul class="log">${s.log.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`; main.appendChild(lg); }
+
+  const del=document.createElement('button'); del.type='button'; del.className='small ghost'; del.style.alignSelf='flex-start';
+  del.textContent='刪除這個梯次';
+  del.onclick=()=>{ if(del.dataset.arm){ S.sessions=S.sessions.filter(x=>x.id!==s.id); S.current=S.sessions[0]&&S.sessions[0].id; save(); render(); } else { del.dataset.arm=1; del.textContent='再按一次確認刪除'; del.classList.add('badb'); } };
+  main.appendChild(del);
+  renderCfg();
+}
+
+function slotCard(s,a,i){
+  const sl=SL(s)[i], sb=subj(s,a.subj);
+  const el=document.createElement('article'); el.className='slot'; el.dataset.st=a.status;
+  const orig=CT(s).slots[sb.slot];
+  const moved = orig.day!==sl.day || orig.time!==sl.time;
+  el.innerHTML=`<div class="when">第${sl.day}天 ${roc(dayDate(s,sl.day))}　<span class="mono">${sl.time}</span>（${sl.hours}小時）</div>
+    <div class="subj">${esc(sb.name)} ${moved?'<span class="tag">時段已調整</span>':''}</div>
+    ${sb.parts?`<div class="parts">${partsOf(s,i).map(p=>`<div><span class="mono">${p.time}</span>　${esc(p.name)}</div>`).join('')}</div>`:''}
+    <div class="who"><span class="name">${a.teacher?esc(a.teacher):'（未安排）'}</span><span class="pill p-${a.status}">${a.status}</span>${a.reask?'<span class="tag">時間有變，需再確認</span>':''}</div>
+    ${cfgOf(s).note&&cfgOf(s).note[a.subj]?`<div class="note">📝 ${esc(cfgOf(s).note[a.subj])}</div>`:''}`;
+  const acts=document.createElement('div'); acts.className='row';
+  if(!a.teacher){
+    const dl=document.createElement('datalist'); dl.id=`dl-a-${s.id}-${i}`;
+    [...new Set([...(cfgOf(s).backup[a.subj]||[]), ...Object.keys(TEACHERS)])].forEach(n=>{ const o=document.createElement('option'); o.value=n; dl.appendChild(o); });
+    const inp=document.createElement('input'); inp.id=`asg-${s.id}-${i}`; inp.placeholder='輸入講師姓名'; inp.setAttribute('list',dl.id); inp.style.flex='1 1 140px';
+    acts.append(dl,inp,btn('指派','primary small',()=>{ const n=inp.value.trim(); if(n) doReplace(s,a,n,i); else inp.focus(); }));
+    (cfgOf(s).backup[a.subj]||[]).forEach(n=>{ const e=capError(s,i,n); const b=btn(n,'small',()=>doReplace(s,a,n,i)); if(e){ b.disabled=true; b.title=e; } acts.appendChild(b); });
+    el.appendChild(acts); return el;
+  }
+  const bMsg=btn('傳 LINE 詢問','line small',()=>openMsg(s,a.teacher));
+  const bOk=btn('老師可以','okb small',()=>{ setStatus(s,a,'已確認'); });
+  const bNo=btn('無法配合','badb small',()=>{ setStatus(s,a,'無法配合'); });
+  if(a.status!=='已確認') acts.append(bMsg);
+  if(a.status==='已詢問'||a.status==='待詢問') acts.append(bOk,bNo);
+  if(a.status==='已確認'){ acts.append(btn('改回待確認','ghost small',()=>setStatus(s,a,'已詢問'))); }
+  el.appendChild(acts);
+  if(a.status==='無法配合') acts.appendChild(btn('看調整方式 ↓','badb small',()=>{ const f=document.getElementById(`fix-${s.id}-${i}`); f&&f.scrollIntoView({behavior:'smooth',block:'start'}); }));
+  return el;
+}
+function btn(t,cls,fn){ const b=document.createElement('button'); b.type='button'; b.className=cls; b.textContent=t; b.onclick=fn; return b; }
+
+function setStatus(s,a,st){
+  a.status=st; if(st==='已確認') a.reask=false;
+  addLog(s,`${a.teacher}（${subj(s,a.subj).name}）→ ${st}`); save(); render();
+  if(st==='已確認' && s.assign.every(x=>x.status==='已確認')) toast('所有老師都已確認，可以填計畫書了');
+}
+
+function fixBox(s,a,i){
+  const box=document.createElement('section'); box.className='fix'; box.id=`fix-${s.id}-${i}`;
+  box.innerHTML=`<h3>${esc(a.teacher)}（第${SL(s)[i].day}天 ${SL(s)[i].time}）無法配合，怎麼調整？</h3>`;
+  // option 1: swap with another slot of the same length
+  const same=s.assign.map((b,j)=>({b,j})).filter(x=>x.j!==i && SL(s)[x.j].hours===SL(s)[i].hours);
+  const o1=document.createElement('div'); o1.className='opt';
+  if(same.length){
+    o1.innerHTML='<div class="hint">① 先試互換時段（同樣時數的課對調，老師跟科目不變）</div>';
+    same.forEach(({b,j})=>{
+      const sj=SL(s)[j];
+      o1.appendChild(btn(`與 ${b.teacher} 對調：${a.teacher} 改到第${sj.day}天 ${sj.time}${b.status==='已確認'?'（'+b.teacher+'已確認，要重問）':''}`,'small',()=>doSwap(s,i,j)));
+    });
+  } else {
+    o1.innerHTML=`<div class="hint">① 這個時段是 ${SL(s)[i].hours} 小時，沒有同樣時數的課可以對調。</div>`;
+  }
+  box.appendChild(o1);
+  // option 2: substitute teacher
+  const o2=document.createElement('div'); o2.className='opt';
+  o2.innerHTML='<div class="hint">② 改請支援講師（依順位）</div>';
+  const list=(cfgOf(s).backup[a.subj]||[]).filter(n=>n!==a.teacher);
+  const r=document.createElement('div'); r.className='row';
+  list.forEach((n,k)=>{ const e=capError(s,i,n); const b=btn(`第${k+2}順位 ${n}${e?'（已排其他區塊）':''}`,'small',()=>doReplace(s,a,n,i)); if(e){ b.disabled=true; b.title=e; } r.appendChild(b); });
+  const inp=document.createElement('input'); inp.placeholder='其他老師姓名'; inp.id='other-'+s.id+'-'+i; inp.style.flex='1 1 120px';
+  r.appendChild(inp);
+  r.appendChild(btn('改請這位','small',()=>{ const n=inp.value.trim(); if(n) doReplace(s,a,n,i); else inp.focus(); }));
+  o2.appendChild(r); box.appendChild(o2);
+  return box;
+}
+function doSwap(s,i,j){
+  const A=s.assign[i], B=s.assign[j];
+  [s.assign[i],s.assign[j]]=[B,A];
+  s.assign[j].status='待詢問'; s.assign[j].reask=true;
+  if(s.assign[i].status==='已確認'||s.assign[i].status==='已詢問'){ s.assign[i].status='待詢問'; }
+  s.assign[i].reask=true;
+  addLog(s,`互換時段：${A.teacher} 改到第${SL(s)[j].day}天 ${SL(s)[j].time}，${B.teacher} 改到第${SL(s)[i].day}天 ${SL(s)[i].time}，兩位都要再確認`);
+  save(); render(); toast('已互換，請再跟兩位老師確認新時間');
+}
+function doReplace(s,a,n,i){
+  const e=capError(s,i,n); if(e){ toast(e); return; }
+  addLog(s, a.teacher? `${subj(s,a.subj).name}：${a.teacher} 無法配合，改請 ${n}` : `${subj(s,a.subj).name}：指派 ${n}`);
+  a.teacher=n; a.status='待詢問'; a.reask=false;
+  save(); render(); toast(`已改為 ${n}，請傳 LINE 詢問`);
+}
+
+function msgFor(s,name){
+  const c=CT(s);
+  const mine=s.assign.map((a,i)=>({a,i})).filter(x=>x.a.teacher===name);
+  const reask=mine.some(x=>x.a.reask);
+  let t=`${name.charAt(0)}老師您好：\n消防教育學術研究基金會，`;
+  t+= reask ? `因課程時段調整，想跟您確認新的授課時間🙏\n` : `想跟您確認授課時間🙏\n`;
+  t+=`\n【${c.full} 第${s.no}期】\n`;
+  mine.forEach(({a,i})=>{ const sl=SL(s)[i];
+    const sb=subj(s,a.subj);
+    t+=`\n📅 日期：${roc(dayDate(s,sl.day))}\n⏰ 時間：${sl.time}（${sl.hours}小時）\n`;
+    t+= sb.parts&&sb.parts.length>1 ? `📖 科目：\n${partsOf(s,i).map(p=>`　${p.time} ${p.name}`).join('\n')}\n` : `📖 科目：${sb.parts?sb.parts[0][0]:sb.name}\n`; });
+  t+=`📍 地點：${s.venue}\n\n請問您這個時段方便嗎？謝謝您！`;
+  return t;
+}
+let sheetCtx=null;
+function openMsg(s,name){
+  sheetCtx={sid:s.id,name};
+  const t=msgFor(s,name);
+  document.getElementById('shTitle').textContent=`給 ${name} 老師`;
+  const ta=document.getElementById('shText'); ta.value=t;
+  updateLineHref();
+  document.getElementById('sheet').hidden=false;
+}
+function updateLineHref(){ document.getElementById('shLine').href='https://line.me/R/share?text='+encodeURIComponent(document.getElementById('shText').value); }
+function openCustom(s,name,text,onSent){
+  sheetCtx={sid:s.id,name,onSent};
+  document.getElementById('shTitle').textContent=`給 ${name} 老師`;
+  document.getElementById('shText').value=text; updateLineHref();
+  document.getElementById('sheet').hidden=false;
+}
+function markAsked(){
+  if(!sheetCtx) return; if(sheetCtx.onSent){ const f=sheetCtx.onSent; sheetCtx.onSent=null; f(); return; }
+  const s=S.sessions.find(x=>x.id===sheetCtx.sid); if(!s) return;
+  let changed=false;
+  s.assign.forEach(a=>{ if(a.teacher===sheetCtx.name && a.status==='待詢問'){ a.status='已詢問'; changed=true; } });
+  if(changed){ addLog(s,`已傳訊息詢問 ${sheetCtx.name}`); save(); render(); }
+}
+
+function rosterBox(s, allOk){
+  const c=CT(s), box=document.createElement('section'); box.className='panel';
+  const title=`${c.full}第${s.no}期`;
+  const examWho = s.exam==='同最後一位'? s.assign[s.assign.length-1].teacher : (s.exam==='（空白）'?'':s.exam);
+  const rows=[]; s.assign.forEach((a,i)=>partsOf(s,i).forEach(p=>rows.push({iso:dayDate(s,SL(s)[i].day),time:p.time,subj:p.name,teacher:a.teacher,ok:a.status==='已確認'})));
+  if(EX(s)) rows.push({iso:dayDate(s,EX(s).day),time:EX(s).time,subj:'測驗',teacher:examWho,ok:true});
+  rows.sort((x,y)=>(x.iso||'').localeCompare(y.iso||'') || x.time.localeCompare(y.time));
+  const tsv=[title,['日期','時間','課程','講師名'].join('\t'),...rows.map(r=>[rocShort(r.iso),r.time,r.subj,r.teacher].join('\t'))].join('\n');
+  box.innerHTML=`<div class="row between"><h2>師資表</h2>${allOk?'<span class="pill p-已確認">已全部確認</span>':'<span class="pill p-待詢問">尚有老師未確認</span>'}</div>
+    <div class="tbl"><table><thead><tr><th colspan="4" style="text-align:center;color:var(--ink);font-weight:700">${esc(title)}</th></tr><tr><th>日期</th><th>時間</th><th>課程</th><th>講師名</th></tr></thead>
+    <tbody>${rows.map(r=>`<tr><td style="white-space:nowrap">${rocShort(r.iso)}</td><td class="mono" style="white-space:nowrap">${r.time}</td><td>${esc(r.subj)}</td><td>${esc(r.teacher)}${r.ok?'':' <span class="tag">未確認</span>'}</td></tr>`).join('')}</tbody></table></div>
+    <p class="sub">依日期、時間排序。複製後到 Excel 點一格貼上，第一列是表頭，第二列是欄名。</p>`;
+  box.appendChild(btn('複製師資表','primary',()=>copy(tsv, allOk?'已複製師資表':'已複製（還有老師未確認）')));
+  return box;
+}
+function doneBox(s){
+  const c=CT(s), box=document.createElement('section'); box.className='done';
+  const rows=c.subjects.map(sb=>{ const i=s.assign.findIndex(a=>a.subj===sb.id); const sl=SL(s)[i]; return {name:sb.name,teacher:s.assign[i].teacher,date:rocShort(dayDate(s,sl.day)),time:sl.time,hours:sl.hours}; });
+  const examWho = s.exam==='同最後一位'? s.assign[s.assign.length-1].teacher : (s.exam==='（空白）'?'':s.exam);
+  rows.push({name:'測驗',teacher:examWho,date:rocShort(dayDate(s,EX(s).day)),time:EX(s).time,hours:EX(s).hours});
+  const withDate = s.course==='防初';
+  const head = withDate?['科目','講師','日期','時間','小時']:['科目','講師','時間','小時'];
+  const tsv = rows.map(r=> (withDate?[r.name,r.teacher,r.date,r.time,r.hours]:[r.name,r.teacher,r.time,r.hours]).join('\t')).join('\n');
+  box.innerHTML=`<h2>師資已全部確認</h2><p class="sub">依計畫書「控制表」的科目順序排列${withDate?'（A23:E26）':'（A22:D24）'}，複製後貼到「科目」那一格。</p>
+    <div class="tbl"><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.teacher)}</td>${withDate?`<td>${r.date}</td>`:''}<td class="mono">${r.time}</td><td class="mono">${r.hours}</td></tr>`).join('')}</tbody></table></div>`;
+  const b=btn('複製，貼到 Excel 控制表','primary',()=>copy(tsv,'已複製，到控制表貼上即可'));
+  box.appendChild(b);
+  const changes=s.log.filter(t=>t.includes('互換')||t.includes('改請'));
+  if(changes.length){ const p=document.createElement('p'); p.className='sub'; p.textContent=`這個梯次有 ${changes.length} 筆異動，「異動前／異動後師資表」可對照下方異動紀錄。`; box.appendChild(p); }
+  return box;
+}
+function copy(t,msg){
+  const done=()=>toast(msg);
+  try{ navigator.clipboard.writeText(t).then(done,()=>fallback(t,done)); }catch(e){ fallback(t,done); }
+}
+function fallback(t,done){ const ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy'); done();}catch(e){toast('請長按選取文字後複製');} ta.remove(); }
+
+let cfgView=null;
+function renderCfg(){
+  const box=document.getElementById('cfg'); box.innerHTML='';
+  const keys=Object.keys(S.cfg).sort((a,b)=>{ const [ra,ca]=a.split('|'),[rb,cb]=b.split('|'); const R=Object.keys(REGIONS); return (R.indexOf(ra)-R.indexOf(rb))||(COURSE_ORDER.indexOf(ca)-COURSE_ORDER.indexOf(cb)); });
+  if(!keys.length) return;
+  if(!cfgView || !S.cfg[cfgView]) cfgView=keys[0];
+  const sel=document.createElement('select'); sel.id='cfgPick'; sel.setAttribute('aria-label','地區與課程');
+  keys.forEach(k=>{ const o=document.createElement('option'); o.value=k; o.textContent=k.replace('|',' '); if(k===cfgView) o.selected=true; sel.appendChild(o); });
+  sel.onchange=()=>{ cfgView=sel.value; renderCfg(); };
+  box.appendChild(sel);
+  const [region,course]=cfgView.split('|'), c=buildTpl(region,course), cf=S.cfg[cfgView];
+  c.subjects.forEach(sb=>{
+    const r=document.createElement('div'); r.className='row';
+    const l1=document.createElement('label'); l1.textContent=`${sb.name}（${sb.hours}h）第1順位`;
+    const i1=document.createElement('input'); i1.id=`cfg-${cfgView}-${sb.id}-base`; i1.value=cf.base[sb.id]||''; i1.placeholder='未安排'; i1.onchange=()=>{cf.base[sb.id]=i1.value.trim(); save();};
+    l1.appendChild(i1);
+    const l2=document.createElement('label'); l2.textContent='支援講師（依順位，用、分隔）';
+    const i2=document.createElement('input'); i2.id=`cfg-${cfgView}-${sb.id}-bk`; i2.value=(cf.backup[sb.id]||[]).join('、'); i2.onchange=()=>{cf.backup[sb.id]=i2.value.split(/[、,，\s]+/).filter(Boolean); save(); render();};
+    l2.appendChild(i2);
+    r.append(l1,l2); box.appendChild(r);
+  });
+  const p=document.createElement('p'); p.className='sub'; p.textContent='資料來自妳的〈講師排課_基礎資料_v3〉。改這裡只影響之後新增的梯次與支援講師按鈕。'; box.appendChild(p);
+}
+
+// new session form
+const form=document.getElementById('newForm');
+(()=>{ const r=document.getElementById('fRegion'); Object.keys(REGIONS).forEach(k=>{ const o=document.createElement('option'); o.textContent=k; r.appendChild(o); });
+  const c=document.getElementById('fCourse'); COURSE_ORDER.forEach(k=>{ const o=document.createElement('option'); o.value=k; o.textContent=COURSE[k].full; c.appendChild(o); }); })();
+function syncD2(){ const region=document.getElementById('fRegion').value, course=document.getElementById('fCourse').value, c=COURSE[course];
+  document.getElementById('fD2wrap').hidden = c.days<2; document.getElementById('fD3wrap').hidden = c.days<3;
+  const v=document.getElementById('fVenue'); v.innerHTML=''; REGIONS[region].venues.forEach(x=>{ const o=document.createElement('option'); o.textContent=x; v.appendChild(o); });
+  const cf=S.cfg[`${region}|${course}`], tpl=buildTpl(region,course);
+  const missing=tpl.subjects.filter(sb=>!(cf&&cf.base[sb.id])).length;
+  document.getElementById('fHint').textContent = !cf ? `${region}${course}還沒有設定講師，建立後每堂課都是「未安排」，可以直接指派。` :
+    missing ? `${region}${course}有 ${missing} 個科目還沒定第1順位，建立後會顯示「未安排」。` : `會帶入${region}${course}的第1順位講師。`;
+  document.getElementById('fHint').textContent += '　宜蘭、澎湖、金門、苗栗請用「師資安排表（當地承辦）」。'; }
+document.getElementById('fCourse').onchange=syncD2; document.getElementById('fRegion').onchange=syncD2;
+document.getElementById('fD1').onchange=e=>{ const d=new Date(e.target.value+'T00:00:00'); if(!isNaN(d)){ d.setDate(d.getDate()+1); document.getElementById('fD2').value=isoOf(d); d.setDate(d.getDate()+1); document.getElementById('fD3').value=isoOf(d);} };
+document.getElementById('btnNew').onclick=()=>{ form.hidden=!form.hidden; syncD2(); };
+document.getElementById('btnCancel').onclick=()=>form.hidden=true;
+form.onsubmit=e=>{ e.preventDefault();
+  const course=document.getElementById('fCourse').value, no=document.getElementById('fNo').value.trim(), d1=document.getElementById('fD1').value, d2=document.getElementById('fD2').value;
+  if(!no||!d1){ toast('請填期別和第一天日期'); return; }
+  const s=makeSession(document.getElementById('fRegion').value,course,no,d1,d2,document.getElementById('fVenue').value,S.cfg,document.getElementById('fD3').value);
+  addLog(s,`建立梯次，帶入${s.region}${s.course}第1順位`); S.sessions.push(s); S.current=s.id; save(); form.hidden=true; form.reset(); render(); };
+
+document.getElementById('shClose').onclick=()=>{ document.getElementById('sheet').hidden=true; };
+document.getElementById('shText').oninput=updateLineHref;
+document.getElementById('shCopy').onclick=()=>{ copy(document.getElementById('shText').value,'已複製，貼到 LINE 給老師'); markAsked(); };
+document.getElementById('shLine').addEventListener('click',()=>{ markAsked(); });
+const rb=document.getElementById('btnReset');
+rb.onclick=()=>{ if(rb.dataset.arm){ S=sample(); save(); render(); rb.textContent='重設成範例資料'; delete rb.dataset.arm; rb.classList.remove('badb'); toast('已重設'); } else { rb.dataset.arm=1; rb.textContent='再按一次確認（雲端資料也會被範例覆蓋）'; rb.classList.add('badb'); } };
+
+// ---- 當地承辦：空白師資安排表 ----
+const LOCAL = {
+  '澎湖縣':{short:'澎湖',addr:'澎湖縣馬公市大賢街160號（勞工育樂中心）',fire1:{d1:['13:00~17:00'],d2:['08:30~11:30','12:30~16:30','16:30~17:30']},fire2:['09:00~12:00','13:00~15:00','15:00~16:00']},
+  '金門縣':{short:'金門',addr:'金門縣金寧鄉大學路1號（金門大學）',fire1:{d1:['13:00~17:00'],d2:['08:30~11:30','12:30~16:30','16:30~17:30']},fire2:['09:00~12:00','13:00~15:00','15:00~16:00']},
+  '宜蘭縣':{short:'宜蘭',addr:'宜蘭縣宜蘭市神農路一段1號（宜蘭大學綜合大樓）',fire1:{d1:['13:00~17:00'],d2:['08:00~11:00','12:00~16:00','16:00~17:00']},fire2:['10:00~12:00','13:00~16:00','16:00~17:00'],
+    fire2Rows:[{day:1,name:'防火管理對策',h:2},{day:1,name:'自衛消防編組實施要領',h:3},{day:1,name:'測驗',h:1,exam:true}]},
+  '苗栗縣':{short:'苗栗',addr:'苗栗市為公路8號3樓（新竹客運樓上）',fire1:{d1:['13:30~17:30'],d2:['08:30~11:30','12:30~16:30','16:30~17:30']},fire2:['09:00~12:00','13:00~15:00','15:00~16:00']}
+};
+const LOCAL_ROWS = {
+  '防初':[{day:1,name:'消防知識及火災預防消防防護計畫',h:4},{day:2,name:'員工教育與自衛消防編組訓練',h:3},{day:2,name:'消防安全設備與防火避難設施',h:4},{day:2,name:'測驗',h:1,exam:true}],
+  '防複':[{day:1,name:'自衛消防編組實施要領',h:3},{day:1,name:'防火管理對策',h:2},{day:1,name:'測驗',h:1,exam:true}]
+};
+const LKEY='local-sheet-v1';
+let L=null;
+function localDefaults(region,course,keep){
+  const g=LOCAL[region], rows=(course==='防複' && g.fire2Rows) ? g.fire2Rows : LOCAL_ROWS[course];
+  const times = course==='防初' ? [...g.fire1.d1,...g.fire1.d2] : g.fire2;
+  return { region, course, no:keep?keep.no:'', d1:keep?keep.d1:'', d2:keep?keep.d2:'', venue:g.addr,
+    rows: rows.map((r,i)=>{ const [a,b]=times[i].split('~'); return {...r,start:a,end:b}; }) };
+}
+function loadLocal(){ try{ const t=localStorage.getItem(LKEY); if(t){ L=JSON.parse(t); return; } }catch(e){} L=localDefaults('澎湖縣','防複'); L.d1='2026-12-18'; }
+function saveLocal(){ try{ localStorage.setItem(LKEY,JSON.stringify(L)); }catch(e){} schedulePush(); }
+function lDate(day){ return day===1?L.d1:L.d2; }
+function lDots(iso){ if(!iso) return ''; const d=new Date(iso+'T00:00:00'); return `${d.getFullYear()-1911}.${d.getMonth()+1}.${d.getDate()}`; }
+function lTitle(){ const c=COURSE[L.course]; const ds=[L.d1, L.course==='防初'?L.d2:''].filter(Boolean).map(roc).join('、');
+  return `${c.full}${L.no?'第'+L.no+'期':''}　${L.region}　${ds}師資安排表`; }
+function lFile(){ const g=LOCAL[L.region]; let d=lDots(L.d1); if(L.course==='防初'&&L.d2){ d+='-'+new Date(L.d2+'T00:00:00').getDate(); }
+  return `師資安排表-${g.short}${L.course}${d}.xlsx`; }
+function lRowsOut(){ return L.rows.map(r=>({date:roc(lDate(r.day)),time:`${r.start}~${r.end}`,name:`${r.name}（${r.h}小時）`,exam:!!r.exam,ok:hoursOf(`${r.start}~${r.end}`)===r.h})); }
+
+function renderLocal(){
+  const box=document.getElementById('localPanel'); if(box.hidden) return;
+  const two=L.course==='防初';
+  box.innerHTML=`<div class="row between"><h2>師資安排表（當地承辦）</h2><button class="small ghost" id="lClose" type="button">收起</button></div>
+    <p class="sub">宜蘭、澎湖、金門、苗栗由當地消防局安排講師。選地區、課程、填日期，時間已帶入網站上的上課時間，可以再改。</p>
+    <div class="row">
+      <label>地區<select id="lRegion">${Object.keys(LOCAL).map(r=>`<option ${r===L.region?'selected':''}>${r}</option>`).join('')}</select></label>
+      <label>課程<select id="lCourse">${['防初','防複'].map(c=>`<option value="${c}" ${c===L.course?'selected':''}>${COURSE[c].full}</option>`).join('')}</select></label>
+      <label>期別（可空白）<input id="lNo" inputmode="numeric" value="${esc(L.no)}"></label>
+    </div>
+    <div class="row">
+      <label>${two?'第一天':'上課日期'}<input type="date" id="lD1" value="${L.d1}"></label>
+      ${two?`<label>第二天<input type="date" id="lD2" value="${L.d2}"></label>`:''}
+    </div>
+    <label>地點<input id="lVenue" value="${esc(L.venue)}"></label>
+    <div id="lRows" style="display:flex;flex-direction:column;gap:6px"></div>
+    <div class="preview" id="lPrev"></div>
+    <div class="row">
+      <button class="primary" id="lXlsx" type="button">下載 Excel</button>
+      <button class="line" id="lLine" type="button">傳 LINE 給督導（文字）</button>
+      <button id="lCopy" type="button">複製表格</button>
+    </div>
+    <p class="sub" id="lHint">手機上按「下載 Excel」會跳出分享選單，可以直接選 LINE 傳給督導；電腦上會直接下載。</p>`;
+  const rbx=document.getElementById('lRows');
+  L.rows.forEach((r,k)=>{ const h=hoursOf(`${r.start}~${r.end}`); const el=document.createElement('div'); el.className='lrow';
+    el.innerHTML=`<div><div class="nm">${two?`第${r.day}天　`:''}${esc(r.name)}</div><div class="hh ${h===r.h?'':'bad'}">需 ${r.h} 小時${h===r.h?'':`，目前 ${isNaN(h)?0:h} 小時`}${r.exam?'｜講師欄留給督導':''}</div></div>
+      <div class="tm"><input type="time" id="lSt${k}" value="${r.start}" aria-label="開始"><span>~</span><input type="time" id="lEn${k}" value="${r.end}" aria-label="結束"></div>`;
+    rbx.appendChild(el);
+    el.querySelector('#lSt'+k).onchange=e=>{ r.start=e.target.value; saveLocal(); renderLocal(); };
+    el.querySelector('#lEn'+k).onchange=e=>{ r.end=e.target.value; saveLocal(); renderLocal(); };
+  });
+  const out=lRowsOut();
+  document.getElementById('lPrev').innerHTML=`<table><thead><tr><th colspan="4" style="text-align:center;color:var(--ink);font-weight:700;white-space:normal">${esc(lTitle())}</th></tr>
+    <tr><th>日期</th><th>時間</th><th>課程名稱</th><th>講師姓名</th></tr></thead><tbody>
+    ${out.map(r=>`<tr><td>${r.date}</td><td class="mono">${r.time}</td><td>${esc(r.name)}</td><td class="sub">${r.exam?'（督導）':''}</td></tr>`).join('')}
+    <tr><td colspan="4" style="white-space:normal"><b>上課地點：${esc(L.venue)}</b></td></tr></tbody></table>`;
+  const g=id=>document.getElementById(id);
+  g('lClose').onclick=()=>{ box.hidden=true; };
+  g('lRegion').onchange=e=>{ L=localDefaults(e.target.value,L.course,L); saveLocal(); renderLocal(); };
+  g('lCourse').onchange=e=>{ L=localDefaults(L.region,e.target.value,L); saveLocal(); renderLocal(); };
+  g('lNo').onchange=e=>{ L.no=e.target.value.trim(); saveLocal(); renderLocal(); };
+  g('lD1').onchange=e=>{ L.d1=e.target.value; if(two && e.target.value){ const d=new Date(e.target.value+'T00:00:00'); d.setDate(d.getDate()+1); L.d2=isoOf(d); } saveLocal(); renderLocal(); };
+  if(two) g('lD2').onchange=e=>{ L.d2=e.target.value; saveLocal(); renderLocal(); };
+  g('lVenue').onchange=e=>{ L.venue=e.target.value; saveLocal(); renderLocal(); };
+  g('lCopy').onclick=()=>{ const tsv=[lTitle(),['日期','時間','課程名稱','講師姓名','服務單位／職稱','連絡電話','講師核備文號'].join('\t'),
+      ...out.map(r=>[r.date,r.time,r.name,r.exam?'（督導）':''].join('\t')),'上課地點：'+L.venue].join('\n'); copy(tsv,'已複製表格'); };
+  g('lLine').onclick=()=>{ if(!lCheck()) return;
+    let t=`督導您好：\n消防教育學術研究基金會，${COURSE[L.course].full}${L.no?'第'+L.no+'期':''}（${L.region}）麻煩協助安排講師🙏\n`;
+    let last='';
+    out.forEach(r=>{ if(r.date!==last){ t+=`\n📅 ${r.date}\n`; last=r.date; } t+=`${r.time} ${r.name}${r.exam?'（督導）':''}\n`; });
+    t+=`📍 ${L.venue}\n\n師資安排表 Excel 另附，填好講師姓名、服務單位、電話、核備文號後回傳即可，謝謝您！`;
+    openCustom({id:'local'},'督導',t,()=>{}); document.getElementById('shTitle').textContent=`給 ${L.region} 督導`; };
+  g('lXlsx').onclick=()=>{ if(lCheck()) downloadLocalXlsx(); };
+}
+function lCheck(){
+  if(!L.d1 || (L.course==='防初' && !L.d2)){ toast('請先填上課日期'); return false; }
+  const bad=L.rows.filter(r=>hoursOf(`${r.start}~${r.end}`)!==r.h);
+  if(bad.length){ toast(`「${bad[0].name}」時數不對，請檢查時間`); return false; }
+  return true;
+}
+let excelReady=null;
+function loadExcelJS(){
+  if(window.ExcelJS) return Promise.resolve();
+  if(!excelReady) excelReady=new Promise((res,rej)=>{ const s=document.createElement('script');
+    s.src='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'; s.onload=res; s.onerror=()=>{ excelReady=null; rej(new Error('load')); }; document.head.appendChild(s); });
+  return excelReady;
+}
+async function downloadLocalXlsx(){
+  try{ await loadExcelJS(); }catch(e){ toast('Excel 元件載入失敗，請檢查網路後再按一次'); return; }
+  const wb=new ExcelJS.Workbook(), ws=wb.addWorksheet('師資安排表',{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true}});
+  const K='標楷體', thin={style:'thin',color:{argb:'FF000000'}}, B={top:thin,left:thin,bottom:thin,right:thin};
+  ws.columns=[{width:22},{width:14},{width:36},{width:13},{width:20},{width:15},{width:24}];
+  ws.mergeCells('A1:G1'); const t=ws.getCell('A1'); t.value=lTitle(); t.font={name:K,size:16,bold:true}; t.alignment={horizontal:'center',vertical:'middle'}; ws.getRow(1).height=32;
+  ws.mergeCells('A2:G2'); const s2=ws.getCell('A2'); s2.value='財團法人消防教育學術研究基金會　敬請協助安排講師，填妥後回傳，謝謝！'; s2.font={name:K,size:11}; s2.alignment={horizontal:'center'};
+  const head=['日期','時間','課程名稱','講師姓名','服務單位／職稱','連絡電話','講師核備文號'];
+  const hr=ws.addRow(head); hr.height=24;
+  hr.eachCell(c=>{ c.font={name:K,size:12,bold:true}; c.border=B; c.alignment={horizontal:'center',vertical:'middle'}; c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFD9D9D9'}}; });
+  lRowsOut().forEach(r=>{ const row=ws.addRow([r.date,r.time,r.name,r.exam?'（督導）':'','','','']); row.height=40;
+    for(let i=1;i<=7;i++){ const c=row.getCell(i); c.border=B; c.font={name:K,size:12,color:(r.exam&&i===4)?{argb:'FF808080'}:undefined}; c.alignment={horizontal:'center',vertical:'middle',wrapText:true}; } });
+  const lr=ws.addRow(['上課地點：'+L.venue]); ws.mergeCells(`A${lr.number}:G${lr.number}`); lr.height=28;
+  const lc=ws.getCell(`A${lr.number}`); lc.font={name:K,size:12,bold:true}; lc.alignment={horizontal:'left',vertical:'middle',indent:1};
+  for(let i=1;i<=7;i++) ws.getRow(lr.number).getCell(i).border=B;
+  const buf=await wb.xlsx.writeBuffer();
+  const type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const blob=new Blob([buf],{type});
+  // 手機：跳出分享選單（可直接選 LINE）；不支援時改成一般下載
+  try{
+    const file=new File([blob],lFile(),{type});
+    if(navigator.canShare && navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],title:lFile()}); toast('已分享'); return;
+    }
+  }catch(e){ if(e && e.name==='AbortError') return; }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=lFile();
+  document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500);
+  toast('已下載 '+lFile());
+}
+document.getElementById('btnLocal').onclick=()=>{ const b=document.getElementById('localPanel'); b.hidden=!b.hidden; if(!b.hidden){ renderLocal(); b.scrollIntoView({behavior:'smooth',block:'start'}); loadExcelJS().catch(()=>{}); } };
+
+// ================= 雲端同步（Google 試算表 / Apps Script） =================
+const SYNC_CFG='teacher-sync-cfg';   // {url,key}：只存在這台裝置
+const SYNC_META='teacher-sync-meta'; // {rev,dirty}：雲端版本號、是否有還沒上傳的修改
+const SYNC={url:'',key:'',rev:0,dirty:false,seq:0,busy:false,again:false,timer:null,st:'none',at:'',conflict:null,ready:false};
+
+function loadSyncCfg(){
+  try{ const c=JSON.parse(localStorage.getItem(SYNC_CFG)||'{}'); SYNC.url=c.url||''; SYNC.key=c.key||''; }catch(e){}
+  try{ const m=JSON.parse(localStorage.getItem(SYNC_META)||'{}'); SYNC.rev=Number(m.rev)||0; SYNC.dirty=!!m.dirty; }catch(e){}
+}
+function saveMeta(){ try{ localStorage.setItem(SYNC_META,JSON.stringify({rev:SYNC.rev,dirty:SYNC.dirty})); }catch(e){} }
+function nowHM(){ const d=new Date(); return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; }
+
+function setSync(st){
+  SYNC.st=st;
+  const p=document.getElementById('syncPill'); p.dataset.st=st;
+  p.textContent = {
+    none:'☁ 尚未設定雲端，資料只存在這支手機（點這裡設定）',
+    busy:'⏳ 同步中…',
+    pending:'⏳ 有修改，等一下自動上傳',
+    ok:`☁ 已同步 ${SYNC.at||nowHM()}`,
+    offline:'⚠ 連不上雲端，已先存在手機，恢復連線後會自動上傳',
+    key:'⚠ 金鑰或網址不對，點這裡重新設定',
+    conflict:'⚠ 其他裝置改過資料，請看下方選擇'
+  }[st]||st;
+  renderSyncBar();
+}
+function renderSyncBar(){
+  const bar=document.getElementById('syncBar'); bar.innerHTML='';
+  if(SYNC.st!=='conflict' || !SYNC.conflict) return;
+  const c=SYNC.conflict, box=document.createElement('div'); box.className='fix';
+  box.innerHTML=`<h3>雲端資料比這支手機新</h3><div class="hint">其他裝置在 ${esc(c.updated||'稍早')} 改過，這支手機也有還沒上傳的修改。請選一個版本保留：</div>`;
+  const r=document.createElement('div'); r.className='row';
+  r.append(
+    btn('用雲端版本','primary small',()=>{ applyRemote(c); toast('已換成雲端版本'); }),
+    btn('用這支手機的版本覆蓋雲端','badb small',()=>{ SYNC.conflict=null; push(true); })
+  );
+  box.appendChild(r); bar.appendChild(box);
+}
+function snapshot(){ return {S,L,v:1}; }
+function applyRemote(j){
+  if(j.data && j.data.S){ S=j.data.S; if(j.data.L) L=j.data.L; }
+  SYNC.rev=Number(j.rev)||0; SYNC.dirty=false; SYNC.conflict=null; SYNC.at=j.updated?String(j.updated).slice(-5):nowHM();
+  try{ localStorage.setItem(STORE,JSON.stringify(S)); localStorage.setItem(LKEY,JSON.stringify(L)); }catch(e){}
+  saveMeta(); draft=null; render(); renderLocal(); setSync('ok');
+}
+function schedulePush(){
+  SYNC.seq++; SYNC.dirty=true; saveMeta();
+  if(!SYNC.ready) return;
+  if(!SYNC.url){ setSync('none'); return; }
+  clearTimeout(SYNC.timer); SYNC.timer=setTimeout(()=>push(),800);
+  if(SYNC.st!=='conflict') setSync('pending');
+}
+async function push(force){
+  if(!SYNC.url || !SYNC.key) return;
+  if(SYNC.st==='conflict' && !force) return;
+  if(SYNC.busy){ SYNC.again=true; return; }
+  clearTimeout(SYNC.timer);
+  SYNC.busy=true; setSync('busy');
+  const sent=SYNC.seq;
+  try{
+    const r=await fetch(SYNC.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({key:SYNC.key,baseRev:SYNC.rev,force:!!force,device:navigator.userAgent.slice(0,80),data:snapshot()})});
+    const j=await r.json();
+    if(j.ok){
+      SYNC.rev=j.rev; SYNC.at=j.updated?String(j.updated).slice(-5):nowHM();
+      if(SYNC.seq===sent) SYNC.dirty=false; else SYNC.again=true;
+      saveMeta(); setSync('ok');
+    } else if(j.error==='conflict'){ SYNC.conflict=j; setSync('conflict'); }
+    else if(j.error==='key'){ setSync('key'); }
+    else { setSync('offline'); }
+  }catch(e){ setSync('offline'); }
+  finally{
+    SYNC.busy=false;
+    if(SYNC.again){ SYNC.again=false; if(SYNC.dirty && SYNC.st==='ok') push(); }
+  }
+}
+async function pull(){
+  if(!SYNC.url || !SYNC.key){ setSync('none'); return; }
+  if(SYNC.busy) return;
+  SYNC.busy=true; setSync('busy');
+  let j=null;
+  try{
+    const r=await fetch(`${SYNC.url}?key=${encodeURIComponent(SYNC.key)}&t=${Date.now()}`);
+    j=await r.json();
+  }catch(e){ SYNC.busy=false; setSync('offline'); return; }
+  SYNC.busy=false;
+  if(!j.ok){ setSync(j.error==='key'?'key':'offline'); return; }
+  if(!j.data){ push(true); return; }                 // 雲端還是空的：把這支手機的資料上傳成第一版
+  if(j.rev===SYNC.rev){ if(SYNC.dirty) push(); else { SYNC.at=j.updated?String(j.updated).slice(-5):SYNC.at; setSync('ok'); } return; }
+  if(SYNC.dirty && SYNC.rev>0){ SYNC.conflict=j; setSync('conflict'); return; }
+  if(SYNC.dirty && SYNC.rev===0 && hasOwnData()){ SYNC.conflict=j; setSync('conflict'); return; }
+  if(draft){ setSync('pending'); return; }            // 正在填師資異動，先不要蓋掉畫面
+  applyRemote(j);
+}
+// 這支手機是否有自己輸入過的資料（不是剛載入的範例）
+function hasOwnData(){ try{ return !!localStorage.getItem(STORE); }catch(e){ return false; } }
+
+function openSyncPanel(){
+  const p=document.getElementById('syncPanel'); p.hidden=!p.hidden;
+  if(!p.hidden){ document.getElementById('syUrl').value=SYNC.url; document.getElementById('syKey').value=SYNC.key; }
+}
+document.getElementById('syncPill').onclick=()=>{
+  if(SYNC.st==='offline'){ if(SYNC.dirty) push(); else pull(); return; }
+  if(SYNC.st==='conflict') return;
+  openSyncPanel();
+};
+document.getElementById('syClose').onclick=()=>{ document.getElementById('syncPanel').hidden=true; };
+document.getElementById('sySave').onclick=()=>{
+  const url=document.getElementById('syUrl').value.trim(), key=document.getElementById('syKey').value.trim();
+  if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){ toast('網址要是 https://script.google.com/… 開頭'); return; }
+  if(!key){ toast('請填金鑰'); return; }
+  SYNC.url=url; SYNC.key=key;
+  try{ localStorage.setItem(SYNC_CFG,JSON.stringify({url,key})); }catch(e){}
+  document.getElementById('syncPanel').hidden=true;
+  pull();
+};
+document.getElementById('syPull').onclick=()=>{ document.getElementById('syncPanel').hidden=true; SYNC.conflict=null; pull(); };
+
+// 切回這個畫面時抓最新資料；切走時把沒上傳的先送出
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'){ if(SYNC.st!=='conflict') pull(); }
+  else if(SYNC.dirty && SYNC.url){ push(); }
+});
+window.addEventListener('online',()=>{ if(SYNC.dirty) push(); else pull(); });
+
+// ---- 啟動 ----
+loadSyncCfg();
+const firstRun=!hasOwnData();
+load(); loadLocal();
+if(firstRun){ SYNC.dirty=false; saveMeta(); }  // 範例資料不算這支手機的修改，雲端有資料時直接用雲端
+render();
+SYNC.ready=true;
+if(SYNC.url) pull(); else setSync('none');
+</script>
+</body>
+</html>
