@@ -131,7 +131,7 @@ button:disabled{opacity:.5;cursor:default}
       <h1>講師排課助手</h1>
       <p class="sub">各地區第1順位已帶入</p>
     </div>
-    <div class="row"><button class="small ghost" id="btnLocal" type="button">師資安排表（當地承辦）</button><button class="small ghost" id="btnBatch" type="button">👤 按老師詢問</button><button class="small ghost" id="btnNew" type="button">＋ 新增梯次</button></div>
+    <div class="row"><button class="small ghost" id="btnLocal" type="button">師資安排表（當地承辦）</button><button class="small ghost" id="btnSite" type="button">🌐 從網站帶入梯次</button><button class="small ghost" id="btnBatch" type="button">👤 按老師詢問</button><button class="small ghost" id="btnNew" type="button">＋ 新增梯次</button></div>
   </header>
 
   <button type="button" class="sync" id="syncPill" data-st="none">☁ 尚未設定雲端</button>
@@ -147,6 +147,7 @@ button:disabled{opacity:.5;cursor:default}
     </div>
   </section>
   <section id="syncBar"></section>
+  <section class="panel" id="sitePanel" hidden></section>
   <section class="panel" id="batchPanel" hidden></section>
 
   <form class="panel" id="newForm" hidden>
@@ -716,7 +717,7 @@ function msgFor(s,name){
     const sb=subj(s,a.subj);
     t+=`\n📅 日期：${roc(dayDate(s,sl.day))}\n⏰ 時間：${sl.time}（${sl.hours}小時）\n`;
     t+= sb.parts&&sb.parts.length>1 ? `📖 科目：\n${partsOf(s,i).map(p=>`　${p.time} ${p.name}`).join('\n')}\n` : `📖 科目：${sb.parts?sb.parts[0][0]:sb.name}\n`; });
-  t+=`📍 地點：${s.venue}\n\n請問您這個時段方便嗎？謝謝您！`;
+  t+=`📍 地點：${s.venue}\n\n請問是否方便呢？謝謝您！`;
   return t;
 }
 let sheetCtx=null;
@@ -1130,7 +1131,7 @@ function batchMsg(items){
     if(venues.size>1) t+=`　 📍 ${x.s.venue}\n`;
   });
   if(venues.size===1) t+=`\n📍 地點：${[...venues][0]}\n`;
-  t+=`\n請問哪幾堂您方便呢？直接回覆編號就可以，謝謝您！`;
+  t+=`\n請問是否方便呢？謝謝您！`;
   return t;
 }
 function batchSet(x,st){
@@ -1223,6 +1224,120 @@ function renderBatchFoot(items){
   if(sel.length>1) foot.append(btn('勾選的全部可以','okb small',()=>{ sel.forEach(x=>{ x.a.status='已確認'; x.a.reask=false; addLog(x.s,`${x.a.teacher}（${x.label}）→ 已確認（按老師詢問）`); }); save(); render(); toast(`${sel.length} 堂已確認`); }));
 }
 document.getElementById('btnBatch').onclick=()=>{ const b=document.getElementById('batchPanel'); b.hidden=!b.hidden; if(!b.hidden){ BQ._auto=null; renderBatch(); b.scrollIntoView({behavior:'smooth',block:'start'}); } };
+
+
+// ================= 從網站（register.html 的 COURSE_DATA）帶入梯次 =================
+const SITE_URLS=['https://www.119fire.org.tw/register.html','https://raw.githubusercontent.com/fire23612119/119fire-website/main/register.html'];
+const SITE_COURSE={'防火管理人（初訓）':'防初','防火管理人（複訓）':'防複','保安監督人（初訓(三天)）':'保初','保安監督人（複訓）':'保複','保安檢查員（初訓）':'保檢'};
+const SITE_REGION={'台北市':'台北','基隆市':'基隆','桃園區':'桃園','中壢區':'中壢','新竹市':'新竹','台中市':'台中','南投縣':'南投','嘉義市':'嘉義','台南市':'台南','高雄市':'高雄','花蓮縣':'花蓮'};
+const SITE_LOCAL={'宜蘭縣':1,'澎湖縣':1,'苗栗縣':1,'金門縣':1};
+const SQ={data:null,loading:false,err:'',from:'',to:'',course:'',region:'',picked:new Set(),at:''};
+async function fetchSiteData(){
+  for(const u of SITE_URLS){
+    try{ const r=await fetch(u+'?t='+Date.now(),{cache:'no-store'}); if(!r.ok) continue;
+      const t=await r.text(), a=t.indexOf('const COURSE_DATA = '); if(a<0) continue;
+      return JSON.parse(t.slice(a+20, t.indexOf('\n];',a)+2)); }catch(e){}
+  }
+  throw new Error('fetch');
+}
+// 「116年1月19日（二）～1月20日（三）」→ ['2027-01-19','2027-01-20']
+function siteDates(txt){
+  const out=[]; let y=null, lastM=0;
+  String(txt).split('～').forEach(part=>{ const m=/(?:(\d{2,3})年)?(\d{1,2})月(\d{1,2})日/.exec(part); if(!m) return;
+    if(m[1]) y=+m[1]+1911; const mo=+m[2]; if(!m[1] && y && mo<lastM) y++; lastM=mo;
+    if(y) out.push(`${y}-${String(mo).padStart(2,'0')}-${String(+m[3]).padStart(2,'0')}`); });
+  return out;
+}
+function siteRows(){
+  const rows=[]; if(!SQ.data) return rows;
+  SQ.data.forEach(d=>{ const course=SITE_COURSE[d.course]; if(!course) return;
+    d.sessions.forEach(ss=>{ if(ss.status==='cancelled'||ss.status==='ended') return;
+      const ds=siteDates(ss.dates); if(!ds.length) return;
+      const region=SITE_REGION[d.region], ym=ds[0].slice(0,7);
+      if(SQ.from && ym<SQ.from) return; if(SQ.to && ym>SQ.to) return;
+      if(SQ.course && course!==SQ.course) return; if(SQ.region && d.region!==SQ.region) return;
+      let d1=ds[0], d2='', d3='';
+      if(COURSE[course].days===2) d2=ds[1]||'';
+      if(COURSE[course].days===3){ d3=ds[ds.length-1]; const t=new Date(d1+'T00:00:00'); t.setDate(t.getDate()+1); d2=ds.length>2?ds[1]:isoOf(t); }
+      const exist = region && S.sessions.some(s=>s.region===region && s.course===course && s.d1===d1);
+      rows.push({key:ss.id||`${d.region}|${course}|${d1}`, siteRegion:d.region, region, course, d1,d2,d3, label:ss.dates, status:ss.status, exist, local:!!SITE_LOCAL[d.region]});
+    }); });
+  rows.sort((a,b)=>a.d1.localeCompare(b.d1) || a.siteRegion.localeCompare(b.siteRegion,'zh-Hant'));
+  return rows;
+}
+async function loadSite(){
+  SQ.loading=true; SQ.err=''; renderSite();
+  try{ SQ.data=await fetchSiteData(); SQ.at=nowHM(); }catch(e){ SQ.err='讀不到網站的開課資料，請確認網路後按「重新讀取」。'; }
+  SQ.loading=false; renderSite();
+}
+function renderSite(){
+  const box=document.getElementById('sitePanel'); if(!box || box.hidden) return;
+  if(!SQ.from){ const now=ymOf(new Date()); SQ.from=addMonths(now,1); SQ.to=addMonths(now,3); }
+  const rows=siteRows(), can=rows.filter(r=>r.region && !r.exist);
+  const regions=SQ.data?[...new Set(SQ.data.filter(d=>SITE_COURSE[d.course]).map(d=>d.region))]:[];
+  box.innerHTML=`<div class="row between"><h2>從網站帶入梯次</h2><button class="small ghost" id="sqClose" type="button">收起</button></div>
+    <p class="sub">讀取官網報名頁面上的開課日期，勾選後一次建立梯次，會自動帶入各地區第1順位講師。已取消的梯次不列出。${SQ.at?'　讀取時間 '+SQ.at:''}</p>
+    <div class="row">
+      <label>從<input type="month" id="sqF" value="${SQ.from}"></label>
+      <label>到<input type="month" id="sqT" value="${SQ.to}"></label>
+    </div>
+    <div class="row">
+      <button class="small" type="button" id="sq1">本月</button>
+      <button class="small" type="button" id="sqN">下個月起 3 個月</button>
+      <button class="small ghost" type="button" id="sqR">重新讀取</button>
+    </div>
+    <div class="row">
+      <label>課程<select id="sqC"><option value="">全部課程</option>${COURSE_ORDER.map(c=>`<option value="${c}" ${c===SQ.course?'selected':''}>${COURSE[c].full}</option>`).join('')}</select></label>
+      <label>地區<select id="sqG"><option value="">全部地區</option>${regions.map(r=>`<option ${r===SQ.region?'selected':''}>${esc(r)}</option>`).join('')}</select></label>
+    </div>
+    <div id="sqList" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="row" id="sqFoot"></div>`;
+  const list=box.querySelector('#sqList');
+  if(SQ.loading) list.innerHTML='<p class="sub">讀取網站中…</p>';
+  else if(SQ.err) list.innerHTML=`<p class="note">${esc(SQ.err)}</p>`;
+  else if(!rows.length) list.innerHTML='<p class="sub">這個範圍內沒有開課梯次。</p>';
+  [...SQ.picked].forEach(k=>{ if(!can.some(r=>r.key===k)) SQ.picked.delete(k); });
+  let lastYm='';
+  if(!SQ.loading && !SQ.err) rows.forEach(r=>{
+    const ym=r.d1.slice(0,7); if(ym!==lastYm){ lastYm=ym; const hd=document.createElement('div'); hd.className='sub'; hd.style.fontWeight='700'; hd.textContent=`${+ym.slice(0,4)-1911}年${+ym.slice(5)}月`; list.appendChild(hd); }
+    const el=document.createElement('label'); el.className='bitem'; el.style.cssText='flex-direction:row;display:grid;color:var(--ink);font-size:14px';
+    const why = r.exist?'已建立' : r.local?'當地承辦（請用師資安排表）' : !r.region?'這個地區還沒有講師設定' : '';
+    el.innerHTML=`<input type="checkbox" ${SQ.picked.has(r.key)?'checked':''} ${why?'disabled':''}>
+      <div><div class="subj">${esc(r.siteRegion)}　${COURSE[r.course].full}</div>
+      <div class="when">${esc(r.label)}${r.status==='full'?'　<span class="tag">額滿</span>':''}${r.status==='paused'?'　<span class="tag">暫停報名</span>':''}</div>
+      ${why?`<div class="sub">${why}</div>`:''}</div>`;
+    el.querySelector('input').onchange=e=>{ e.target.checked?SQ.picked.add(r.key):SQ.picked.delete(r.key); renderSiteFoot(can); };
+    list.appendChild(el);
+  });
+  renderSiteFoot(can);
+  const g=id=>document.getElementById(id), now=ymOf(new Date());
+  g('sqClose').onclick=()=>{ box.hidden=true; };
+  g('sqF').onchange=e=>{ SQ.from=e.target.value; if(SQ.to&&SQ.to<SQ.from) SQ.to=SQ.from; renderSite(); };
+  g('sqT').onchange=e=>{ SQ.to=e.target.value; if(SQ.from&&SQ.to<SQ.from) SQ.from=SQ.to; renderSite(); };
+  g('sq1').onclick=()=>{ SQ.from=now; SQ.to=now; renderSite(); };
+  g('sqN').onclick=()=>{ SQ.from=addMonths(now,1); SQ.to=addMonths(now,3); renderSite(); };
+  g('sqR').onclick=()=>loadSite();
+  g('sqC').onchange=e=>{ SQ.course=e.target.value; renderSite(); };
+  g('sqG').onchange=e=>{ SQ.region=e.target.value; renderSite(); };
+}
+function renderSiteFoot(can){
+  const foot=document.getElementById('sqFoot'); if(!foot) return; foot.innerHTML='';
+  const sel=can.filter(r=>SQ.picked.has(r.key));
+  if(can.length) foot.append(btn(sel.length===can.length?'全部取消勾選':`全選（${can.length}）`,'small',()=>{ if(sel.length===can.length) SQ.picked.clear(); else can.forEach(r=>SQ.picked.add(r.key)); renderSite(); }));
+  const mk=btn(`建立勾選的 ${sel.length} 個梯次`,'primary',()=>{
+    if(!sel.length) return;
+    let last=null;
+    sel.forEach(r=>{ const venue=(REGIONS[r.region]||{venues:['']}).venues[0];
+      const s=makeSession(r.region,r.course,'',r.d1,r.d2,venue,S.cfg,r.d3);
+      addLog(s,`從網站帶入（${r.label}），帶入${r.region}${r.course}第1順位`); S.sessions.push(s); last=s; });
+    S.sessions.sort((a,b)=>(a.d1||'').localeCompare(b.d1||''));
+    S.current=last.id; SQ.picked.clear(); save(); render(); renderSite();
+    toast(`已建立 ${sel.length} 個梯次，期別之後可以在各梯次補上`);
+  });
+  if(!sel.length) mk.disabled=true;
+  foot.append(mk);
+}
+document.getElementById('btnSite').onclick=()=>{ const b=document.getElementById('sitePanel'); b.hidden=!b.hidden; if(!b.hidden){ b.scrollIntoView({behavior:'smooth',block:'start'}); if(!SQ.data) loadSite(); else renderSite(); } };
 
 // ---- 啟動 ----
 loadSyncCfg();
