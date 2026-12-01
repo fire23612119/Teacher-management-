@@ -234,7 +234,20 @@ const TEACHERS = {
   '黃琦初':{unit:'基隆市消防局',tel:'02-24302691'},
   '林依蘋':{unit:'臺北市消防局',tel:'02-27297668'},
   '陳勇安':{unit:'臺北市政府消防局',tel:'0938-739777'},
-  '林志淵':{},'賴志忠':{},'陳星斈':{},'林煒智':{},'藍御禎':{},'簡奕帆':{},'陳子喬':{},'吳佰餘':{}
+  '林志淵':{},'賴志忠':{},'陳星斈':{},'林煒智':{},'藍御禎':{},'簡奕帆':{},'陳子喬':{},'吳佰餘':{},
+  // 以下取自 115 年保安計畫書師資表
+  '蘇耀星':{unit:'嘉義市政府消防局局長(退休)',tel:'(05)2838119'},
+  '許銘仁':{unit:'嘉義縣消防局第一大隊分隊長',tel:'(05)2838119'},
+  '陳志彥':{unit:'南投縣政府消防局危險管理科科員',tel:'049-2226119'},
+  '謝承達':{unit:'台中市政府消防局第六救災救護大隊組長(退休)',tel:'0912-337264'},
+  '張英勝':{unit:'嘉義市政府消防局科長'},
+  '黃柄樺':{unit:'嘉義市消防局'},
+  '黃智鴻':{unit:'台中市政府消防局'},
+  '王星桂':{unit:'台中市政府消防局',tel:'0937-517505'},
+  '蔡石芳':{unit:'台中市政府消防局',tel:'04-23811119'},
+  '柯俊榕':{unit:'台中市政府消防局',tel:'04-23811119'},
+  '李立成':{unit:'新竹縣消防局',tel:'03-5513522'},
+  '柯佩鳳':{unit:'高雄市消防局',tel:'07-8128111'}
 };
 const REGIONS = {
   '台北':{venues:['台北市中正區開封街一段32號5樓-1','台北市中正區忠孝西路一段100號3樓C31教室','台北市中正區重慶南路一段10號6樓'],fire1:['13:00','09:00'],fire2:'09:00'},
@@ -283,6 +296,28 @@ function buildTpl(region,course,start){
       base.exam={day:1,time:'16:00~17:00',hours:1}; }
     else { const a=st, b=addH(a,4); base.slots=[{day:1,time:span(a,3),hours:3},{day:1,time:span(b,2),hours:2}]; base.exam={day:1,time:span(addH(b,2),1),hours:1}; }
   }
+  // 保初（嘉義、台中）：依計畫書師資表，08:30 開始，下午 13:00~17:00
+  //   嘉義以二天班為主（第2、3天依「師資表(二天)」的順序），台中依「師資表(三天)」
+  if(course==='保初' && (region==='嘉義'||region==='台中')){
+    base.slots=[ {day:1,time:'08:30~12:30',hours:4},{day:1,time:'13:00~17:00',hours:4},
+                 {day:2,time:'08:30~12:30',hours:4},{day:2,time:'13:00~17:00',hours:4},
+                 {day:3,time:'08:30~12:30',hours:4},{day:3,time:'13:00~17:00',hours:4} ];
+    base.subjects=[ {id:'A',name:'火災預防＋自衛消防編組',hours:4,slot:0,parts:[['火災預防',2],['自衛消防編組',2]]},
+                    {id:'B',name:'消防知識＋消防安全設備',hours:4,slot:1,parts:[['消防知識',1],['消防安全設備之維護管理及操作要領',3]]},
+                    {id:'C',name:'法規＋施工安全',hours:4,slot:2,parts:[['公共危險物品安全管理法規介紹',3],['場所施工安全基準',1]]},
+                    {id:'D',name:'儲運＋理化特性',hours:4,slot:3,parts:[['公共危險物品儲運安全基準',2],['公共危險物品理化特性及標示',2]]},
+                    {id:'E',name:'消防防災計畫',hours:4,slot:4,parts:[['消防防災計畫範例說明及實作撰寫',4]]},
+                    {id:'F',name:'危險性工廠＋危險設施檢查＋測驗',hours:4,slot:5,parts:[['危險性工廠之安全管理及災害應變',1],['危險設施檢查及操作要領',2],['測驗',1]]} ];
+    if(region==='嘉義'){
+      const D=base.subjects.find(x=>x.id==='D'), F=base.subjects.find(x=>x.id==='F');
+      D.name='理化特性＋儲運'; D.parts=[['公共危險物品理化特性及標示',2],['公共危險物品儲運安全基準',2]];
+      F.name='危險設施檢查＋危險性工廠＋測驗'; F.parts=[['危險設施檢查及操作要領',2],['危險性工廠之安全管理及災害應變',1],['測驗',1]];
+    }
+  }
+  // 保複（新竹）：依計畫書師資表「上4下3版」，08:30~12:30、13:00~17:00
+  if(course==='保複' && region==='新竹'){
+    base.slots=[{day:1,time:'08:30~12:30',hours:4},{day:1,time:'13:00~17:00',hours:4}];
+  }
   return base;
 }
 function CT(s){ if(!s.tpl) s.tpl=buildTpl(s.region,s.course,s.start); return s.tpl; }
@@ -301,7 +336,7 @@ function switchStart(s,st){
   save(); render(); toast(changes.length?`已改為 ${st} 開始，${changes.length} 位老師要重新確認時間`:`已改為 ${st} 開始`);
 }
 function cfgOf(s){ return S.cfg[`${s.region}|${s.course}`] || {base:{},backup:{},note:{}}; }
-const DEFAULT_CFG = {"台北|防初": {"base": {"A": "曾重榮", "C": "黃琦初", "B": "詹前洋"}, "backup": {"A": [], "C": ["陳勇安"], "B": []}, "note": {}}, "台北|防複": {"base": {"B": "曾重榮", "A": ""}, "backup": {"B": ["詹前洋"], "A": ["曾重榮", "張瓊云", "詹前洋"]}, "note": {}}, "台北|保初": {"base": {"A": "陳勇安", "B": "黃琦初", "C": "林煒智", "D": "林依蘋", "E": "陳子喬", "F": "詹前洋"}, "backup": {"A": [], "B": [], "C": [], "D": [], "E": [], "F": []}, "note": {}}, "基隆|防初": {"base": {"A": "王博昇", "C": "黃琦初", "B": "陳進源"}, "backup": {"A": [], "C": [], "B": []}, "note": {}}, "基隆|防複": {"base": {"B": "陳進源", "A": "黃琦初"}, "backup": {"B": [], "A": []}, "note": {}}, "桃園|防初": {"base": {"A": "林宜鋒", "C": "吳佰餘", "B": "賴志忠"}, "backup": {"A": [], "C": ["賴志忠"], "B": ["簡奕帆", "吳佰餘"]}, "note": {}}, "桃園|防複": {"base": {"B": "吳佰餘", "A": "賴志忠"}, "backup": {"B": ["簡奕帆"], "A": ["林宜鋒"]}, "note": {}}, "桃園|保複": {"base": {"A": "陳勇安", "B": "吳佰餘"}, "backup": {"A": [], "B": []}, "note": {}}, "中壢|保檢": {"base": {"A": "林煒智", "B": "吳佰餘"}, "backup": {"A": [], "B": []}, "note": {}}, "新竹|防初": {"base": {"A": "張翰章", "C": "方鈞業", "B": "黃文賢"}, "backup": {"A": [], "C": [], "B": []}, "note": {"B": "先固定排定，蘇系妙會調動，當天不一定同人(類似花蓮)"}}, "新竹|防複": {"base": {"B": "黃文賢", "A": "方鈞業"}, "backup": {"B": [], "A": ["葉瓊鎂"]}, "note": {}}, "台中|防初": {"base": {"A": "", "C": "", "B": "謝承達"}, "backup": {"A": ["姚東菱", "王星桂"], "C": [], "B": []}, "note": {}}, "台中|防複": {"base": {"B": "", "A": ""}, "backup": {"B": ["許佳莉", "王星桂"], "A": ["柯俊榕", "陳信凱"]}, "note": {}}, "南投|防初": {"base": {"A": "王繼增", "C": "金可翰", "B": "詹千弦"}, "backup": {"A": [], "C": [], "B": []}, "note": {"A": "116年可能要換承辦上課", "C": "金可翰 --講得好"}}, "南投|防複": {"base": {"B": "詹千弦", "A": "王繼增"}, "backup": {"B": [], "A": []}, "note": {}}, "嘉義|防初": {"base": {"A": "謝榮展", "C": "許銘仁", "B": "連盈凱"}, "backup": {"A": [], "C": ["黃昭勝"], "B": ["張維達"]}, "note": {}}, "嘉義|防複": {"base": {"B": "謝榮展", "A": "王景賓"}, "backup": {"B": ["許銘仁"], "A": []}, "note": {}}, "台南|防初": {"base": {"A1": "陳明辰", "A2": "吳博弘", "C": "陳振雄", "B": "葉偉德"}, "backup": {"A1": ["林育碩"], "A2": [], "C": ["蔡牧原"], "B": ["廖鼎鈞"]}, "note": {}}, "台南|防複": {"base": {"B": "王騰毅", "A": "石家源"}, "backup": {"B": ["林育碩"], "A": []}, "note": {}}, "花蓮|防初": {"base": {"A": "李漢龍", "C": "黃文鴻", "B": "黃文鴻"}, "backup": {"A": [], "C": [], "B": []}, "note": {}}, "花蓮|防複": {"base": {"B": "黃文鴻", "A": "李漢龍"}, "backup": {"B": [], "A": []}, "note": {}}, "高雄|防初": {"base": {"A": "柯沛鳳", "C": "吳坤賢", "B": "梁哲維"}, "backup": {"A": [], "C": [], "B": []}, "note": {}}, "高雄|防複": {"base": {"B": "柯沛鳳", "A": "吳坤賢"}, "backup": {"B": ["梁哲維"], "A": []}, "note": {}}};
+const DEFAULT_CFG = {"台北|防初": {"base": {"A": "曾重榮", "C": "黃琦初", "B": "詹前洋"}, "backup": {"A": [], "C": ["陳勇安"], "B": []}, "note": {}}, "台北|防複": {"base": {"B": "曾重榮", "A": ""}, "backup": {"B": ["詹前洋"], "A": ["曾重榮", "張瓊云", "詹前洋"]}, "note": {}}, "台北|保初": {"base": {"A": "陳勇安", "B": "黃琦初", "C": "林煒智", "D": "林依蘋", "E": "陳子喬", "F": "詹前洋"}, "backup": {"A": [], "B": [], "C": [], "D": [], "E": [], "F": []}, "note": {}}, "基隆|防初": {"base": {"A": "王博昇", "C": "黃琦初", "B": "陳進源"}, "backup": {"A": [], "C": [], "B": []}, "note": {}}, "基隆|防複": {"base": {"B": "陳進源", "A": "黃琦初"}, "backup": {"B": [], "A": []}, "note": {}}, "桃園|防初": {"base": {"A": "林宜鋒", "C": "吳佰餘", "B": "賴志忠"}, "backup": {"A": [], "C": ["賴志忠"], "B": ["簡奕帆", "吳佰餘"]}, "note": {}}, "桃園|防複": {"base": {"B": "吳佰餘", "A": "賴志忠"}, "backup": {"B": ["簡奕帆"], "A": ["林宜鋒"]}, "note": {}}, "桃園|保複": {"base": {"A": "陳勇安", "B": "吳佰餘"}, "backup": {"A": [], "B": []}, "note": {}}, "中壢|保檢": {"base": {"A": "林煒智", "B": "吳佰餘"}, "backup": {"A": [], "B": []}, "note": {}}, "新竹|防初": {"base": {"A": "張翰章", "C": "方鈞業", "B": "黃文賢"}, "backup": {"A": [], "C": [], "B": []}, "note": {"B": "先固定排定，蘇系妙會調動，當天不一定同人(類似花蓮)"}}, "新竹|防複": {"base": {"B": "黃文賢", "A": "方鈞業"}, "backup": {"B": [], "A": ["葉瓊鎂"]}, "note": {}}, "台中|防初": {"base": {"A": "蔡松峰", "B": "謝承達", "C": "王星桂"}, "backup": {"A": ["王星桂", "許佳莉", "陳信凱", "柯俊榕", "姚東菱", "賴宜宏"], "B": ["蔡松峰", "王星桂", "許佳莉", "陳信凱", "柯俊榕", "姚東菱", "賴宜宏"], "C": ["蔡松峰", "許佳莉", "陳信凱", "柯俊榕", "姚東菱", "賴宜宏"]}, "note": {"B": "謝承達固定"}}, "台中|防複": {"base": {"B": "賴宜宏", "A": "許佳莉"}, "backup": {"B": ["蔡松峰", "王星桂", "許佳莉", "陳信凱", "柯俊榕", "姚東菱"], "A": ["蔡松峰", "王星桂", "陳信凱", "柯俊榕", "姚東菱", "賴宜宏"]}, "note": {}}, "南投|防初": {"base": {"A": "王繼增", "B": "詹千弦", "C": "金可瀚"}, "backup": {"A": [], "B": [], "C": []}, "note": {"A": "116年可能要換承辦上課", "C": "金可瀚 --講得好"}}, "南投|防複": {"base": {"A": "王繼增", "B": "詹千弦"}, "backup": {"A": [], "B": []}, "note": {}}, "嘉義|防初": {"base": {"A": "謝榮展", "B": "連盈凱", "C": "許銘仁"}, "backup": {"A": [], "B": ["陳建嘉", "劉宇傑", "張維達"], "C": ["黃昭勝"]}, "note": {}}, "嘉義|防複": {"base": {"B": "謝榮展", "A": "王景賓"}, "backup": {"B": ["許銘仁"], "A": []}, "note": {}}, "台南|防初": {"base": {"A1": "林育碩", "A2": "吳博弘", "B": "葉偉德", "C": "陳振雄"}, "backup": {"A1": ["廖鼎鈞", "陳明辰"], "A2": ["廖鼎鈞"], "B": ["廖鼎鈞"], "C": ["廖鼎鈞", "蔡牧原"]}, "note": {}}, "台南|防複": {"base": {"B": "王騰毅", "A": "石家源"}, "backup": {"B": ["廖鼎鈞", "林育碩"], "A": ["廖鼎鈞"]}, "note": {}}, "花蓮|防初": {"base": {"A": "李漢龍", "C": "黃文鴻", "B": "黃文鴻"}, "backup": {"A": [], "C": [], "B": []}, "note": {}}, "花蓮|防複": {"base": {"B": "黃文鴻", "A": "李漢龍"}, "backup": {"B": [], "A": []}, "note": {}}, "高雄|防初": {"base": {"A": "柯佩鳳", "B": "梁哲維", "C": "吳坤賢"}, "backup": {"A": [], "B": [], "C": []}, "note": {}}, "高雄|防複": {"base": {"B": "柯佩鳳", "A": "吳坤賢"}, "backup": {"B": ["梁哲維"], "A": []}, "note": {}}, "嘉義|保初": {"base": {"A": "", "B": "", "C": "許銘仁", "D": "柯佩鳳", "E": "張英勝", "F": "陳志彥"}, "backup": {"A": [], "B": [], "C": [], "D": [], "E": [], "F": []}, "note": {"A": "第一天先空白，再另外派", "B": "第一天先空白，再另外派"}}, "台中|保初": {"base": {"A": "黃智鴻", "B": "王星桂", "C": "謝承達", "D": "蔡石芳", "E": "柯俊榕", "F": "陳志彥"}, "backup": {"A": [], "B": [], "C": [], "D": [], "E": [], "F": []}, "note": {}}, "新竹|保複": {"base": {"A": "李立成", "B": "陳志彥"}, "backup": {"A": [], "B": []}, "note": {}}};
 const STORE='instructor-scheduler-v4';
 const WD='日一二三四五六';
 
@@ -330,6 +365,14 @@ function makeSession(region,course,no,d1,d2,venue,cfg,d3,start){
     log:[] };
 }
 let S;
+// 新版本新增的地區／課程講師設定，補進已存的資料（不覆蓋妳改過的）
+const CFG_VER=2, CFG_UPDATED=["台中|防初", "台中|防複", "南投|防初", "南投|防複", "嘉義|防初", "嘉義|防複", "高雄|防初", "高雄|防複", "台南|防初", "台南|防複"]; // 2026-12-01 各縣市送審版第1順位
+function ensureCfg(){ if(!S.cfg) S.cfg={}; let n=0;
+  if((S.cfgVer||0)<CFG_VER){ CFG_UPDATED.forEach(k=>{ S.cfg[k]=JSON.parse(JSON.stringify(DEFAULT_CFG[k])); }); S.cfgVer=CFG_VER; n++; }
+  // 講師姓名更正：舊資料裡打錯的字一起改掉（講師設定、各梯次、發文紀錄）
+  const NAME_FIX=[['柯'+'沛鳳','柯佩鳳'],['金可'+'翰','金可瀚'],['柯俊'+'榮','柯俊榕']];
+  let txt=JSON.stringify(S); NAME_FIX.forEach(([a,b])=>{ if(txt.includes(a)){ txt=txt.split(a).join(b); n++; } }); if(n) S=JSON.parse(txt);
+  const old=S.cfg['嘉義|保初']; if(old && old.base && old.base.A==='蘇耀星' && old.base.F==='黃柄樺'){ delete S.cfg['嘉義|保初']; } Object.keys(DEFAULT_CFG).forEach(k=>{ if(!S.cfg[k]){ S.cfg[k]=JSON.parse(JSON.stringify(DEFAULT_CFG[k])); n++; } }); return n; }
 function blank(){ return {cfg:JSON.parse(JSON.stringify(DEFAULT_CFG)), sessions:[], current:null}; }
 function load(){ try{ const raw=localStorage.getItem(STORE); if(raw){ S=JSON.parse(raw); return; } }catch(e){} S=blank(); }
 // 先存在手機（離線也不會掉），再排程上傳到 Google 試算表
@@ -440,7 +483,7 @@ function saveEdit(s){
 }
 function cancelMsg(s,n){
   const c=CT(s);
-  let t=`${n.teacher.charAt(0)}老師您好：\n消防教育學術研究基金會，想跟您說明課程調整🙏\n\n【${c.full}${NO(s,1)}】\n原訂請您授課：\n`;
+  let t=`${n.teacher.charAt(0)}老師您好：\n想跟您說明課程調整🙏\n\n【${c.full}${NO(s,1)}】\n原訂請您授課：\n`;
   n.items.forEach(it=>{ t+=`📅 ${roc(it.date)} ${it.time}\n📖 ${it.subj}\n`; });
   t+=`\n因講師時段重新安排，這次就先不麻煩您了，造成不便請見諒。謝謝您！`;
   return t;
@@ -710,7 +753,7 @@ function msgFor(s,name){
   const c=CT(s);
   const mine=s.assign.map((a,i)=>({a,i})).filter(x=>x.a.teacher===name);
   const reask=mine.some(x=>x.a.reask);
-  let t=`${name.charAt(0)}老師您好：\n消防教育學術研究基金會，`;
+  let t=`${name.charAt(0)}老師您好：\n`;
   t+= reask ? `因課程時段調整，想跟您確認新的授課時間🙏\n` : `想跟您確認授課時間🙏\n`;
   t+=`\n【${c.full}${NO(s,1)}】\n`;
   mine.forEach(({a,i})=>{ const sl=SL(s)[i];
@@ -1013,9 +1056,11 @@ function renderSyncBar(){
 function snapshot(){ return {S,L,v:1}; }
 function applyRemote(j){
   if(j.data && j.data.S){ S=j.data.S; if(j.data.L) L=j.data.L; }
+  const addedCfg=ensureCfg();
   SYNC.rev=Number(j.rev)||0; SYNC.dirty=false; SYNC.conflict=null; SYNC.at=j.updated?String(j.updated).slice(-5):nowHM();
   try{ localStorage.setItem(STORE,JSON.stringify(S)); localStorage.setItem(LKEY,JSON.stringify(L)); }catch(e){}
   saveMeta(); draft=null; render(); renderLocal(); setSync('ok');
+  if(addedCfg) save();
 }
 function schedulePush(){
   SYNC.seq++; SYNC.dirty=true; saveMeta();
@@ -1123,7 +1168,7 @@ function batchItems(){
 }
 function batchMsg(items){
   const name=BQ.teacher, one=new Set(items.map(x=>`${x.s.course}|${x.label}`)).size===1, venues=new Set(items.map(x=>x.s.venue));
-  let t=`${name.charAt(0)}老師您好：\n消防教育學術研究基金會，想跟您確認以下授課時間🙏\n`;
+  let t=`${name.charAt(0)}老師您好：\n想跟您確認以下授課時間🙏\n`;
   if(one) t+=`\n【${CT(items[0].s).full}】${items[0].label}\n`;
   items.forEach((x,k)=>{
     t+=`${(k===0||!one||venues.size>1)?'\n':''}${k+1}. 📅 ${roc(x.iso)} ${x.sl.time}（${x.sl.hours}小時）${x.a.reask?'⚠️時間調整':''}\n`;
@@ -1342,7 +1387,7 @@ document.getElementById('btnSite').onclick=()=>{ const b=document.getElementById
 // ---- 啟動 ----
 loadSyncCfg();
 const firstRun=!hasOwnData();
-load(); loadLocal();
+load(); loadLocal(); ensureCfg();
 if(firstRun){ SYNC.dirty=false; saveMeta(); }  // 範例資料不算這支手機的修改，雲端有資料時直接用雲端
 render();
 SYNC.ready=true;
